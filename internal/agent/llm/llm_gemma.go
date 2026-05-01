@@ -1,4 +1,4 @@
-package agent
+package llm
 
 import (
 	"bytes"
@@ -6,45 +6,30 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/aky/aky_agent/internal/agent"
 	"github.com/aky/aky_agent/pkg/logger"
 	"github.com/gin-gonic/gin"
 )
 
 type GemmaLLM struct {
-	url string
+	provider string
+	url      string
 }
 
 func NewGemmaLLM() *GemmaLLM {
 	return &GemmaLLM{
-		url: os.Getenv("LLM_URL"),
+		provider: "gemma",
+		url:      os.Getenv("LLM_URL"),
 	}
-}
-
-type requestBody struct {
-	Model       string    `json:"model"`
-	Messages    []message `json:"messages"`
-	Temperature float64   `json:"temperature"`
-	MaxTokens   int       `json:"max_tokens"`
-}
-
-type message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
-}
-
-type responseBody struct {
-	Choices []struct {
-		Message message `json:"message"`
-	} `json:"choices"`
 }
 
 func (g *GemmaLLM) Complete(c *gin.Context, prompt string, toolsDesc string) (string, error) {
 	reqBody := requestBody{
-		Model: "google/gemma-4-9B-it",
+		Model: os.Getenv("LLM_MODEL"),
 		Messages: []message{
 			{
 				Role:    "system",
-				Content: SystemPrompt + "\n" + toolsDesc,
+				Content: agent.SystemPrompt + "\n" + toolsDesc,
 			},
 			{
 				Role:    "user",
@@ -56,8 +41,17 @@ func (g *GemmaLLM) Complete(c *gin.Context, prompt string, toolsDesc string) (st
 	}
 
 	jsonData, _ := json.Marshal(reqBody)
-	logger.Info(c, "Calling LLM", jsonData, nil)
-	resp, err := http.Post(g.url, "application/json", bytes.NewBuffer(jsonData))
+	req, err := http.NewRequest("POST", g.url, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return "", err
+	}
+	logger.Info(c, "Calling LLM: "+g.provider, jsonData, nil)
+
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+os.Getenv("LLM_API_KEY"))
+
+	resp, err := http.DefaultClient.Do(req)
+
 	if err != nil {
 		return "", err
 	}
