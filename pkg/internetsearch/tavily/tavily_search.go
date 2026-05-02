@@ -9,7 +9,7 @@ import (
 	"github.com/aky/aky_agent/pkg/httpclient"
 )
 
-func DoTavilySearch(ctx context.Context, req *SearchRequest) (*SearchResponse, error) {
+func DoSearch(ctx context.Context, req *SearchRequest) (*SearchResponse, error) {
 
 	if req == nil {
 		return nil, fmt.Errorf("nil request")
@@ -25,7 +25,7 @@ func DoTavilySearch(ctx context.Context, req *SearchRequest) (*SearchResponse, e
 		Headers:       map[string]string{"Authorization": "Bearer " + os.Getenv("TAVILY_API_KEY")},
 		Body:          req,
 		ReadTimeout:   30 * time.Second,
-		LogReqRes:     false,
+		LogReqRes:     true,
 		ResponseModel: &res,
 	})
 	if err != nil {

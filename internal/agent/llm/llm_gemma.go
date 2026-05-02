@@ -32,19 +32,19 @@ func (g *GemmaLLM) Complete(ctx context.Context, prompt string, toolsDesc string
 			{Role: "user", Content: prompt},
 		},
 		Temperature: 0,
-		MaxTokens:   4000,
+		MaxTokens:   10000,
 	}
 
 	logger.Info(ctx, "Calling LLM: "+g.provider, reqBody, nil)
 
 	var res responseBody
 	_, err := httpclient.GetClient().Do(ctx, &httpclient.RequestOptions{
-		Method:      http.MethodPost,
-		URL:         g.url,
-		Headers:     map[string]string{"Authorization": "Bearer " + os.Getenv("LLM_API_KEY")},
-		Body:        reqBody,
-		ReadTimeout: 30 * time.Second,
-		LogReqRes:   true,
+		Method:        http.MethodPost,
+		URL:           g.url,
+		Headers:       map[string]string{"Authorization": "Bearer " + os.Getenv("LLM_API_KEY")},
+		Body:          reqBody,
+		ReadTimeout:   30 * time.Second,
+		LogReqRes:     true,
 		ResponseModel: &res,
 	})
 	if err != nil {
@@ -59,4 +59,3 @@ func (g *GemmaLLM) Complete(ctx context.Context, prompt string, toolsDesc string
 	logger.Info(ctx, "LLM response received", nil, content)
 	return content, nil
 }
-

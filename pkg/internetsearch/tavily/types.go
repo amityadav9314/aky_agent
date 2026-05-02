@@ -23,7 +23,7 @@ const (
 type IncludeRawContent string
 
 const (
-	IncludeRawContentNone     IncludeRawContent = "none"
+	IncludeRawContentNone     IncludeRawContent = ""
 	IncludeRawContentText     IncludeRawContent = "text"
 	IncludeRawContentMarkdown IncludeRawContent = "markdown"
 )
@@ -58,7 +58,7 @@ type SearchResponse struct {
 
 func (r *SearchRequest) Normalize() {
 	if r.TopicVal == nil {
-		v := TopicGeneral
+		v := TopicFinance
 		r.TopicVal = &v
 	}
 	if r.SearchDepthVal == nil {
@@ -74,7 +74,7 @@ func (r *SearchRequest) Normalize() {
 		r.TimeRange = &v
 	}
 	if r.IncludeUsage == nil {
-		v := false
+		v := true
 		r.IncludeUsage = &v
 	}
 	if r.IncludeRawContentVal == nil {
@@ -82,7 +82,7 @@ func (r *SearchRequest) Normalize() {
 		r.IncludeRawContentVal = &v
 	}
 	if r.Country == nil {
-		v := "IN"
+		v := "india"
 		r.Country = &v
 	}
 }

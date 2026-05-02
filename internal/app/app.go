@@ -23,10 +23,11 @@ func New() *App {
 	}
 
 	timeTool := &tools.TimeTool{}
+	internetSearchTool := &tools.InternetSearchTool{}
 
 	// agent
 	a := agent.NewAgent(model, []agent.Tool{
-		timeTool,
+		timeTool, internetSearchTool,
 	})
 
 	// handler

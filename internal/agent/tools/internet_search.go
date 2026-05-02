@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/aky/aky_agent/pkg/internetsearch/tavily"
+	"github.com/aky/aky_agent/pkg/utils"
 )
 
 type InternetSearchTool struct{}
@@ -19,10 +20,13 @@ func (t *InternetSearchTool) Name() string {
 
 func (t *InternetSearchTool) Run(ctx context.Context, input string) (string, error) {
 	req := &tavily.SearchRequest{
-		Query: input,
+		Query:          input,
+		TopicVal:       utils.Ptr(tavily.TopicFinance),
+		SearchDepthVal: utils.Ptr(tavily.SearchDepthAdvanced),
+		MaxResults:     utils.Ptr(10),
 	}
 
-	res, err := tavily.DoTavilySearch(ctx, req)
+	res, err := tavily.DoSearch(ctx, req)
 	if err != nil {
 		return "", err
 	}

@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"os"
+	"strconv"
 	"strings"
 )
 
@@ -25,7 +27,9 @@ func NewAgent(llm LLM, tools []Tool) *Agent {
 func (agent *Agent) Run(ctx context.Context, input string) (string, error) {
 	prompt := input
 
-	for i := 0; i < 5; i++ {
+	n64, _ := strconv.ParseInt(os.Getenv("LLM_TRY_COUNT"), 10, 64)
+
+	for i := 0; i < int(n64); i++ {
 		out, err := agent.llm.Complete(ctx, prompt, agent.toolPrompt())
 		if err != nil {
 			return "", err
@@ -55,7 +59,6 @@ func (agent *Agent) Run(ctx context.Context, input string) (string, error) {
 
 	return "no answer", nil
 }
-
 
 func (agent *Agent) toolPrompt() string {
 	res := "Available tools:\n"
