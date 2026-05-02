@@ -1,9 +1,8 @@
 package agent
 
 import (
+	"context"
 	"strings"
-
-	"github.com/gin-gonic/gin"
 )
 
 type Agent struct {
@@ -23,11 +22,11 @@ func NewAgent(llm LLM, tools []Tool) *Agent {
 	}
 }
 
-func (agent *Agent) Run(c *gin.Context, input string) (string, error) {
+func (agent *Agent) Run(ctx context.Context, input string) (string, error) {
 	prompt := input
 
 	for i := 0; i < 5; i++ {
-		out, err := agent.llm.Complete(c, prompt, agent.toolPrompt())
+		out, err := agent.llm.Complete(ctx, prompt, agent.toolPrompt())
 		if err != nil {
 			return "", err
 		}
@@ -47,7 +46,7 @@ func (agent *Agent) Run(c *gin.Context, input string) (string, error) {
 				return "", nil
 			}
 
-			result, _ := tool.Run(toolInput)
+			result, _ := tool.Run(ctx, toolInput)
 
 			prompt = prompt + "\nTOOL RESULT:\n" + result + "\nNow give FINAL answer."
 			continue
@@ -56,6 +55,7 @@ func (agent *Agent) Run(c *gin.Context, input string) (string, error) {
 
 	return "no answer", nil
 }
+
 
 func (agent *Agent) toolPrompt() string {
 	res := "Available tools:\n"

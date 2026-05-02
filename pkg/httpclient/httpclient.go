@@ -2,6 +2,7 @@ package httpclient
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,7 +11,6 @@ import (
 	"time"
 
 	"github.com/aky/aky_agent/pkg/logger"
-	"github.com/gin-gonic/gin"
 )
 
 // ---------------------------------------------------------------------------
@@ -18,7 +18,7 @@ import (
 // ---------------------------------------------------------------------------
 
 type HttpClient interface {
-	Do(c *gin.Context, opts *RequestOptions) (*Response, error)
+	Do(ctx context.Context, opts *RequestOptions) (*Response, error)
 }
 
 // ---------------------------------------------------------------------------
@@ -106,7 +106,7 @@ func newHttpClient() *httpClientImpl {
 	}
 }
 
-func (h *httpClientImpl) Do(c *gin.Context, opts *RequestOptions) (*Response, error) {
+func (h *httpClientImpl) Do(ctx context.Context, opts *RequestOptions) (*Response, error) {
 	h.client.Timeout = opts.ConnectTimeout + opts.ReadTimeout
 
 	var bodyBytes []byte
@@ -118,7 +118,7 @@ func (h *httpClientImpl) Do(c *gin.Context, opts *RequestOptions) (*Response, er
 		}
 	}
 
-	req, err := http.NewRequest(opts.Method, opts.URL, bytes.NewBuffer(bodyBytes))
+	req, err := http.NewRequestWithContext(ctx, opts.Method, opts.URL, bytes.NewBuffer(bodyBytes))
 	if err != nil {
 		return nil, &RequestError{Method: opts.Method, URL: opts.URL, Err: err}
 	}
@@ -129,7 +129,7 @@ func (h *httpClientImpl) Do(c *gin.Context, opts *RequestOptions) (*Response, er
 	}
 
 	if opts.LogReqRes {
-		logger.Info(c, fmt.Sprintf("--> %s %s", opts.Method, opts.URL), bodyBytes, nil)
+		logger.Info(ctx, fmt.Sprintf("--> %s %s", opts.Method, opts.URL), bodyBytes, nil)
 	}
 
 	start := time.Now()
@@ -150,7 +150,7 @@ func (h *httpClientImpl) Do(c *gin.Context, opts *RequestOptions) (*Response, er
 	}
 
 	if opts.LogReqRes {
-		logger.Info(c, fmt.Sprintf("<-- %s %s | status=%d | latency=%s", opts.Method, opts.URL, resp.StatusCode, latency), nil, string(respBody))
+		logger.Info(ctx, fmt.Sprintf("<-- %s %s | status=%d | latency=%s", opts.Method, opts.URL, resp.StatusCode, latency), nil, string(respBody))
 	}
 
 	if resp.StatusCode >= 400 {

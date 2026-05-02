@@ -1,6 +1,9 @@
 package tools
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 type TimeTool struct{}
 
@@ -12,6 +15,6 @@ func (t *TimeTool) Name() string {
 	return "time"
 }
 
-func (t *TimeTool) Run(input string) (string, error) {
+func (t *TimeTool) Run(_ context.Context, _ string) (string, error) {
 	return time.Now().Format(time.RFC3339), nil
 }

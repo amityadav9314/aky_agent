@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"os"
@@ -9,7 +10,6 @@ import (
 	"github.com/aky/aky_agent/internal/agent"
 	"github.com/aky/aky_agent/pkg/httpclient"
 	"github.com/aky/aky_agent/pkg/logger"
-	"github.com/gin-gonic/gin"
 )
 
 type GroqLLM struct {
@@ -24,7 +24,7 @@ func NewGroqLLM() *GroqLLM {
 	}
 }
 
-func (g *GroqLLM) Complete(c *gin.Context, prompt string, toolsDesc string) (string, error) {
+func (g *GroqLLM) Complete(ctx context.Context, prompt string, toolsDesc string) (string, error) {
 	reqBody := requestBody{
 		Model: os.Getenv("LLM_MODEL"),
 		Messages: []message{
@@ -35,10 +35,10 @@ func (g *GroqLLM) Complete(c *gin.Context, prompt string, toolsDesc string) (str
 		MaxCompletionTokens: 2192,
 	}
 
-	logger.Info(c, "Calling LLM: "+g.provider, reqBody, nil)
+	logger.Info(ctx, "Calling LLM: "+g.provider, reqBody, nil)
 
 	var res responseBody
-	_, err := httpclient.GetClient().Do(c, &httpclient.RequestOptions{
+	_, err := httpclient.GetClient().Do(ctx, &httpclient.RequestOptions{
 		Method:        http.MethodPost,
 		URL:           g.url,
 		Headers:       map[string]string{"Authorization": "Bearer " + os.Getenv("LLM_API_KEY")},
@@ -56,6 +56,7 @@ func (g *GroqLLM) Complete(c *gin.Context, prompt string, toolsDesc string) (str
 	}
 
 	content := res.Choices[0].Message.Content
-	logger.Info(c, "LLM response received", nil, content)
+	logger.Info(ctx, "LLM response received", nil, content)
 	return content, nil
 }
+

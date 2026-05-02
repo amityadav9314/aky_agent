@@ -18,6 +18,7 @@ Rules:
 - NEVER say "I don't have access"
 - ALWAYS use tool when needed
 - No extra text
+- Always return your response in markdown formatting
 
 Example:
 

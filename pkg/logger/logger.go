@@ -1,16 +1,17 @@
 package logger
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
-
-	"github.com/gin-gonic/gin"
 )
 
-func Info(c *gin.Context, msg string, request any, response any) {
-	crId, _ := c.Get("crId")
+const requestIDKey = "crId"
+
+func Info(ctx context.Context, msg string, request any, response any) {
+	crId, _ := ctx.Value(requestIDKey).(string)
 	reqStr := toString(request)
 	resStr := toString(response)
 	log.Println(crId, msg, reqStr, resStr)

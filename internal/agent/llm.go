@@ -1,7 +1,7 @@
 package agent
 
-import "github.com/gin-gonic/gin"
+import "context"
 
 type LLM interface {
-	Complete(c *gin.Context, prompt string, toolsDesc string) (string, error)
+	Complete(ctx context.Context, prompt string, toolsDesc string) (string, error)
 }
