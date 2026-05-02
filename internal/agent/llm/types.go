@@ -5,7 +5,7 @@ type requestBody struct {
 	Messages             []message `json:"messages"`
 	Temperature          float64   `json:"temperature"`
 	MaxTokens            int       `json:"max_tokens,omitempty"`
-	MaxCompletionsTokens int       `json:"max_completion_tokens,omitempty"`
+	MaxCompletionTokens int       `json:"max_completion_tokens,omitempty"`
 }
 
 type message struct {
