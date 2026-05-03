@@ -1,9 +1,13 @@
 package agent
 
-import "context"
+import (
+	"context"
+
+	"github.com/aky/aky_agent/internal/agent/llm"
+)
 
 type Tool interface {
 	Name() string
-	Description() string
+	ToolDefinition() llm.Tool
 	Run(ctx context.Context, input string) (string, error)
 }

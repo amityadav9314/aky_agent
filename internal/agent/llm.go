@@ -1,7 +1,11 @@
 package agent
 
-import "context"
+import (
+	"context"
+
+	"github.com/aky/aky_agent/internal/agent/llm"
+)
 
 type LLM interface {
-	Complete(ctx context.Context, prompt string, toolsDesc string) (string, error)
+	Complete(ctx context.Context, messages []llm.Message, tools []llm.Tool) (*llm.ResponseBody, error)
 }

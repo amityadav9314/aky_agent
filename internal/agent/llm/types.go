@@ -1,20 +1,50 @@
 package llm
 
-type requestBody struct {
-	Model                string    `json:"model"`
-	Messages             []message `json:"messages"`
-	Temperature          float64   `json:"temperature"`
-	MaxTokens            int       `json:"max_tokens,omitempty"`
+type RequestBody struct {
+	Model               string    `json:"model"`
+	Messages            []Message `json:"messages"`
+	Temperature         float64   `json:"temperature,omitempty"`
+	TopP                float64   `json:"topP,omitempty"`
+	Stream              bool      `json:"stream,omitempty"`
+	MaxTokens           int       `json:"max_tokens,omitempty"`
 	MaxCompletionTokens int       `json:"max_completion_tokens,omitempty"`
+	Tools               []Tool    `json:"tools,omitempty"`
+	ToolChoice          any       `json:"tool_choice,omitempty"`
 }
 
-type message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+type Message struct {
+	Role       string     `json:"role"`
+	Content    string     `json:"content"`
+	Name       string     `json:"name,omitempty"`
+	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string     `json:"tool_call_id,omitempty"`
 }
 
-type responseBody struct {
+type Tool struct {
+	Type     string              `json:"type"`
+	Function FunctionDescription `json:"function"`
+}
+
+type FunctionDescription struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Parameters  any    `json:"parameters"`
+}
+
+type ToolCall struct {
+	Id       string       `json:"id"`
+	Type     string       `json:"type"`
+	Function FunctionCall `json:"function"`
+}
+
+type FunctionCall struct {
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
+}
+
+type ResponseBody struct {
 	Choices []struct {
-		Message message `json:"message"`
+		Message      Message `json:"message"`
+		FinishReason string  `json:"finish_reason,omitempty"`
 	} `json:"choices"`
 }

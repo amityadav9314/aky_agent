@@ -4,15 +4,12 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/aky/aky_agent/internal/agent/llm"
 	"github.com/aky/aky_agent/pkg/internetsearch/tavily"
 	"github.com/aky/aky_agent/pkg/utils"
 )
 
 type InternetSearchTool struct{}
-
-func (t *InternetSearchTool) Description() string {
-	return "Whenever a LLM think that it needs internet search option, then this tool MUST be called. This go to google and return a list of searched website for a given query"
-}
 
 func (t *InternetSearchTool) Name() string {
 	return "internet_search"
@@ -37,4 +34,24 @@ func (t *InternetSearchTool) Run(ctx context.Context, input string) (string, err
 	}
 
 	return out, nil
+}
+
+func (t *InternetSearchTool) ToolDefinition() llm.Tool {
+	return llm.Tool{
+		Type: "function",
+		Function: llm.FunctionDescription{
+			Name:        t.Name(),
+			Description: "A tool to search internet",
+			Parameters: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"query": map[string]any{
+						"type":        "string",
+						"description": "The search query to look up on the internet",
+					},
+				},
+				"required": []string{"query"},
+			},
+		},
+	}
 }

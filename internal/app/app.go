@@ -22,13 +22,14 @@ func New() *App {
 		model = llm.NewGemmaLLM()
 	}
 
+	registry := agent.NewToolRegistry()
 	timeTool := &tools.TimeTool{}
 	internetSearchTool := &tools.InternetSearchTool{}
+	_ = registry.RegisterTool(timeTool)
+	_ = registry.RegisterTool(internetSearchTool)
 
 	// agent
-	a := agent.NewAgent(model, []agent.Tool{
-		timeTool, internetSearchTool,
-	})
+	a := agent.NewAgent(model, registry)
 
 	// handler
 	agentHandler := handler.NewAgentHandler(a)
