@@ -10,6 +10,7 @@ import (
 	"github.com/aky/aky_agent/pkg/httpclient"
 	"github.com/aky/aky_agent/pkg/logger"
 )
+
 type GroqLLM struct {
 	provider string
 	url      string
@@ -24,10 +25,10 @@ func NewGroqLLM() *GroqLLM {
 
 func (g *GroqLLM) Complete(ctx context.Context, messages []Message, tools []Tool) (*ResponseBody, error) {
 	reqBody := RequestBody{
-		Model: os.Getenv("LLM_MODEL"),
-		Messages: messages,
+		Model:               os.Getenv("LLM_MODEL"),
+		Messages:            messages,
 		Temperature:         0,
-		MaxCompletionTokens: 2192,
+		MaxCompletionTokens: 500,
 	}
 	if len(tools) > 0 {
 		reqBody.Tools = tools

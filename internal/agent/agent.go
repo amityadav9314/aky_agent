@@ -8,15 +8,22 @@ import (
 	"strconv"
 
 	"github.com/aky/aky_agent/internal/agent/llm"
+	"github.com/aky/aky_agent/internal/agent/session"
 )
 
 type Agent struct {
 	llm      LLM
 	registry *ToolRegistry
+	session  Session
 	maxTries int
 }
 
-func NewAgent(llm LLM, registry *ToolRegistry) *Agent {
+type Request struct {
+	Query     string `json:"query"`
+	SessionId string `json:"sessionId"`
+}
+
+func NewAgent(llm LLM, registry *ToolRegistry, agentSession *session.FileSession) *Agent {
 	tries := 5
 	if n, err := strconv.Atoi(os.Getenv("LLM_TRY_COUNT")); err == nil && n > 0 {
 		tries = n
@@ -25,14 +32,23 @@ func NewAgent(llm LLM, registry *ToolRegistry) *Agent {
 		llm:      llm,
 		registry: registry,
 		maxTries: tries,
+		session:  agentSession,
 	}
 }
 
-func (a *Agent) Run(ctx context.Context, userInput string) (string, error) {
+func (a *Agent) Run(ctx context.Context, agentRequest Request) (string, error) {
+	oldSession := a.session.Get(ctx, agentRequest.SessionId)
 	messages := []llm.Message{
 		{Role: "system", Content: SystemPrompt},
-		{Role: "user", Content: userInput},
+		{Role: "user", Content: agentRequest.Query},
 	}
+
+	// Setting the user request
+	a.session.Set(ctx, agentRequest.SessionId, llm.Message{
+		Role: "user", Content: agentRequest.Query,
+	})
+
+	messages = append(oldSession, messages...)
 
 	for i := 0; i < a.maxTries; i++ {
 		resp, err := a.llm.Complete(ctx, messages, a.registry.Definitions())
@@ -46,7 +62,10 @@ func (a *Agent) Run(ctx context.Context, userInput string) (string, error) {
 
 		choice := resp.Choices[0]
 		assistantMsg := choice.Message
-		messages = append(messages, assistantMsg)
+		if assistantMsg.Content != "" {
+			messages = append(messages, assistantMsg)
+			a.session.Set(ctx, agentRequest.SessionId, assistantMsg)
+		}
 
 		// If the model stops, we have a final answer (or refusal – but you can handle that)
 		if choice.FinishReason == "stop" {
@@ -55,38 +74,52 @@ func (a *Agent) Run(ctx context.Context, userInput string) (string, error) {
 
 		// The model requested one or more tool calls
 		if len(assistantMsg.ToolCalls) > 0 {
-			for _, tc := range assistantMsg.ToolCalls {
-				tool, found := a.registry.Get(tc.Function.Name)
-				if !found {
-					// Let the model know the tool doesn't exist
-					messages = append(messages, llm.Message{
-						Role:       "tool",
-						ToolCallID: tc.Id,
-						Content:    fmt.Sprintf("Tool %q not found.", tc.Function.Name),
-					})
-					continue
-				}
-
-				// Execute the tool. Arguments is a JSON string or object; convert if needed.
-				result, err := tool.Run(ctx, tc.Function.Arguments)
-				if err != nil {
-					result = fmt.Sprintf("Tool error: %v", err)
-				}
-
-				// Append the tool result with the correct tool_call_id
-				messages = append(messages, llm.Message{
-					Role:       "tool",
-					ToolCallID: tc.Id,
-					Content:    result,
-				})
-			}
+			messages = a.processToolCall(ctx, agentRequest, assistantMsg, messages)
 			// Continue the loop – the model will see the results and decide next step
 			continue
 		}
 
-		// If we reach here, the finish reason is something unexpected (e.g., length)
 		return assistantMsg.Content, nil
 	}
 
 	return "I was unable to complete the request after several attempts.", nil
+}
+
+func (a *Agent) processToolCall(
+	ctx context.Context,
+	agentRequest Request,
+	assistantMsg llm.Message,
+	messages []llm.Message) []llm.Message {
+	for _, tc := range assistantMsg.ToolCalls {
+		tool, found := a.registry.Get(tc.Function.Name)
+		if !found {
+			// Let the model know the tool doesn't exist
+			// No need to add this in session????
+			toolNotFoundMsg := llm.Message{
+				Role:       "tool",
+				ToolCallID: tc.Id,
+				Content:    fmt.Sprintf("Tool %q not found.", tc.Function.Name),
+				Name:       tc.Function.Name,
+			}
+			messages = append(messages, toolNotFoundMsg)
+			continue
+		}
+
+		// Execute the tool. Arguments is a JSON string or object; convert if needed.
+		result, err := tool.Run(ctx, tc.Function.Arguments)
+		if err != nil {
+			result = fmt.Sprintf("Tool error: %v", err)
+		}
+
+		// Append the tool result with the correct tool_call_id
+		toolResult := llm.Message{
+			Role:       "tool",
+			ToolCallID: tc.Id,
+			Content:    "Tool result: " + result,
+			Name:       tc.Function.Name,
+		}
+		messages = append(messages, toolResult)
+		//a.session.Set(ctx, agentRequest.SessionId, toolResult)
+	}
+	return messages
 }

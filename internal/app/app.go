@@ -5,6 +5,7 @@ import (
 
 	"github.com/aky/aky_agent/internal/agent"
 	"github.com/aky/aky_agent/internal/agent/llm"
+	"github.com/aky/aky_agent/internal/agent/session"
 	"github.com/aky/aky_agent/internal/agent/tools"
 	"github.com/aky/aky_agent/internal/http/handler"
 )
@@ -22,14 +23,18 @@ func New() *App {
 		model = llm.NewGemmaLLM()
 	}
 
+	// Tools registry
 	registry := agent.NewToolRegistry()
 	timeTool := &tools.TimeTool{}
 	internetSearchTool := &tools.InternetSearchTool{}
 	_ = registry.RegisterTool(timeTool)
 	_ = registry.RegisterTool(internetSearchTool)
 
+	// Session
+	agentSession := session.NewFileSession()
+
 	// agent
-	a := agent.NewAgent(model, registry)
+	a := agent.NewAgent(model, registry, agentSession)
 
 	// handler
 	agentHandler := handler.NewAgentHandler(a)
