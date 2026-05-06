@@ -4,8 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-
-	"github.com/bytedance/gopkg/util/logger"
 )
 
 type Handler struct {
@@ -16,7 +14,6 @@ func NewFileHandler(baseDir string) (*Handler, error) {
 	if baseDir == "" {
 		return nil, errors.New("baseDir is empty")
 	}
-	logger.Infof("baseDir: %s", baseDir)
 
 	err := os.MkdirAll(baseDir, 0755)
 	if err != nil {
@@ -30,7 +27,6 @@ func NewFileHandler(baseDir string) (*Handler, error) {
 
 func (f *Handler) Path(fileName string) string {
 	path := filepath.Join(f.BaseDir, fileName)
-	logger.Infof("path: %s", path)
 	return path
 }
 
@@ -80,7 +76,6 @@ func (f *Handler) Append(fileName string, data []byte) error {
 
 func (f *Handler) Read(fileName string) ([]byte, error) {
 	path := f.Path(fileName)
-	logger.Infof("Reading file %s", path)
 
 	return os.ReadFile(path)
 }

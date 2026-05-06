@@ -139,20 +139,28 @@ func (a *Agent) processToolCall(
 
 func (a *Agent) GetOldSession(ctx context.Context, agentRequest Request) []llm.Message {
 	oldSession := a.session.Get(ctx, agentRequest.SessionId)
+	// Remove system role type element
+	filtered := make([]llm.Message, 0)
 
-	turnsTillNow := len(oldSession) / 2 // because user and assistant makes 1 turn
+	for _, msg := range oldSession {
+		if msg.Role != "system" {
+			filtered = append(filtered, msg)
+		}
+	}
+
+	turnsTillNow := len(filtered) / 2 // because user and assistant makes 1 turn
 	var summarizeAtTurn int = 0
 	if n, err := strconv.Atoi(os.Getenv("SUMMARIZE_AFTER_TURN")); err == nil && n > 0 {
 		summarizeAtTurn = n
 	}
 	if turnsTillNow == 0 || summarizeAtTurn > turnsTillNow {
 		// Dont GetOldSession
-		return oldSession
+		return filtered
 	}
 
 	// Summarize
 	logger.Info(ctx, "Summary triggered", "", "")
-	summary, _ := Summarize(ctx, oldSession, a)
+	summary, _ := Summarize(ctx, filtered, a)
 	return []llm.Message{
 		{Role: "assistant", Content: "Summary till now:\n" + summary},
 	}
