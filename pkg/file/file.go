@@ -95,3 +95,18 @@ func (f *Handler) Delete(fileName string) error {
 
 	return err
 }
+
+func (f *Handler) Clear(fileName string) error {
+	path := f.Path(fileName)
+
+	file, err := os.OpenFile(
+		path,
+		os.O_TRUNC|os.O_WRONLY|os.O_CREATE,
+		0644,
+	)
+	if err != nil {
+		return err
+	}
+
+	return file.Close()
+}

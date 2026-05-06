@@ -23,7 +23,7 @@ func NewGroqLLM() *GroqLLM {
 	}
 }
 
-func (g *GroqLLM) Complete(ctx context.Context, messages []Message, tools []Tool) (*ResponseBody, error) {
+func (g *GroqLLM) Chat(ctx context.Context, messages []Message, tools []Tool) (*ResponseBody, error) {
 	reqBody := RequestBody{
 		Model:               os.Getenv("LLM_MODEL"),
 		Messages:            messages,

@@ -10,6 +10,7 @@ import (
 	"github.com/aky/aky_agent/pkg/httpclient"
 	"github.com/aky/aky_agent/pkg/logger"
 )
+
 type GemmaLLM struct {
 	provider string
 	url      string
@@ -22,10 +23,10 @@ func NewGemmaLLM() *GemmaLLM {
 	}
 }
 
-func (g *GemmaLLM) Complete(ctx context.Context, messages []Message, tools []Tool) (*ResponseBody, error) {
+func (g *GemmaLLM) Chat(ctx context.Context, messages []Message, tools []Tool) (*ResponseBody, error) {
 	reqBody := RequestBody{
-		Model: os.Getenv("LLM_MODEL"),
-		Messages: messages,
+		Model:       os.Getenv("LLM_MODEL"),
+		Messages:    messages,
 		Temperature: 0,
 		MaxTokens:   10000,
 	}

@@ -7,5 +7,5 @@ import (
 )
 
 type LLM interface {
-	Complete(ctx context.Context, messages []llm.Message, tools []llm.Tool) (*llm.ResponseBody, error)
+	Chat(ctx context.Context, messages []llm.Message, tools []llm.Tool) (*llm.ResponseBody, error)
 }

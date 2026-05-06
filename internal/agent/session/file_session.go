@@ -28,6 +28,12 @@ func (s *FileSession) fileName(sessionId string) string {
 	return filepath.Clean(sessionId + ".json")
 }
 
+func (s *FileSession) Clear(ctx context.Context, sessionId string) error {
+	fileName := s.fileName(sessionId)
+	err := s.fileHandler.Clear(fileName)
+	return err
+}
+
 func (s *FileSession) Get(ctx context.Context, sessionId string) []llm.Message {
 	var messages []llm.Message
 	fileName := s.fileName(sessionId)
@@ -58,4 +64,11 @@ func (s *FileSession) Set(ctx context.Context, sessionId string, msg llm.Message
 	}
 
 	return s.fileHandler.Write(s.fileName(sessionId), fileBytes)
+}
+
+func (s *FileSession) SetMany(ctx context.Context, sessionId string, msg []llm.Message) error {
+	for _, msg := range msg {
+		s.Set(ctx, sessionId, msg)
+	}
+	return nil
 }

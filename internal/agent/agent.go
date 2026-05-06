@@ -9,6 +9,7 @@ import (
 
 	"github.com/aky/aky_agent/internal/agent/llm"
 	"github.com/aky/aky_agent/internal/agent/session"
+	"github.com/aky/aky_agent/pkg/logger"
 )
 
 type Agent struct {
@@ -37,21 +38,18 @@ func NewAgent(llm LLM, registry *ToolRegistry, agentSession *session.FileSession
 }
 
 func (a *Agent) Run(ctx context.Context, agentRequest Request) (string, error) {
-	oldSession := a.session.Get(ctx, agentRequest.SessionId)
-	messages := []llm.Message{
-		{Role: "system", Content: SystemPrompt},
-		{Role: "user", Content: agentRequest.Query},
-	}
+	oldSession := a.GetOldSession(ctx, agentRequest)
 
-	// Setting the user request
-	a.session.Set(ctx, agentRequest.SessionId, llm.Message{
-		Role: "user", Content: agentRequest.Query,
-	})
+	sysMsg := llm.Message{Role: "system", Content: SystemPrompt}
+	usrMsg := llm.Message{Role: "user", Content: agentRequest.Query}
 
+	a.recreateSession(ctx, agentRequest, sysMsg, oldSession, usrMsg)
+
+	messages := []llm.Message{sysMsg, usrMsg}
 	messages = append(oldSession, messages...)
 
 	for i := 0; i < a.maxTries; i++ {
-		resp, err := a.llm.Complete(ctx, messages, a.registry.Definitions())
+		resp, err := a.llm.Chat(ctx, messages, a.registry.Definitions())
 		if err != nil {
 			return "", fmt.Errorf("llm chat failed: %w", err)
 		}
@@ -85,11 +83,26 @@ func (a *Agent) Run(ctx context.Context, agentRequest Request) (string, error) {
 	return "I was unable to complete the request after several attempts.", nil
 }
 
+func (a *Agent) recreateSession(
+	ctx context.Context,
+	agentRequest Request,
+	sysMsg llm.Message,
+	oldSession []llm.Message,
+	usrMsg llm.Message,
+) {
+	// Setting the user request
+	a.session.Clear(ctx, agentRequest.SessionId)
+	a.session.Set(ctx, agentRequest.SessionId, sysMsg)
+	a.session.SetMany(ctx, agentRequest.SessionId, oldSession)
+	a.session.Set(ctx, agentRequest.SessionId, usrMsg)
+}
+
 func (a *Agent) processToolCall(
 	ctx context.Context,
 	agentRequest Request,
 	assistantMsg llm.Message,
-	messages []llm.Message) []llm.Message {
+	messages []llm.Message,
+) []llm.Message {
 	for _, tc := range assistantMsg.ToolCalls {
 		tool, found := a.registry.Get(tc.Function.Name)
 		if !found {
@@ -122,4 +135,25 @@ func (a *Agent) processToolCall(
 		//a.session.Set(ctx, agentRequest.SessionId, toolResult)
 	}
 	return messages
+}
+
+func (a *Agent) GetOldSession(ctx context.Context, agentRequest Request) []llm.Message {
+	oldSession := a.session.Get(ctx, agentRequest.SessionId)
+
+	turnsTillNow := len(oldSession) / 2 // because user and assistant makes 1 turn
+	var summarizeAtTurn int = 0
+	if n, err := strconv.Atoi(os.Getenv("SUMMARIZE_AFTER_TURN")); err == nil && n > 0 {
+		summarizeAtTurn = n
+	}
+	if turnsTillNow == 0 || summarizeAtTurn > turnsTillNow {
+		// Dont GetOldSession
+		return oldSession
+	}
+
+	// Summarize
+	logger.Info(ctx, "Summary triggered", "", "")
+	summary, _ := Summarize(ctx, oldSession, a)
+	return []llm.Message{
+		{Role: "assistant", Content: "Summary till now:\n" + summary},
+	}
 }
