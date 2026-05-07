@@ -57,13 +57,11 @@ func (f *Handler) CreateIfNotExists(fileName string) error {
 
 func (f *Handler) Write(fileName string, data []byte) error {
 	path := f.Path(fileName)
-
 	return os.WriteFile(path, data, 0644)
 }
 
 func (f *Handler) Append(fileName string, data []byte) error {
 	path := f.Path(fileName)
-
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 	if err != nil {
 		return err

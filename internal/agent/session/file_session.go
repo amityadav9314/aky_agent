@@ -3,11 +3,12 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 
 	"github.com/aky/aky_agent/internal/agent/llm"
 	"github.com/aky/aky_agent/pkg/file"
-	"github.com/bytedance/gopkg/util/logger"
+	"github.com/aky/aky_agent/pkg/logger"
 )
 
 type FileSession struct {
@@ -15,13 +16,15 @@ type FileSession struct {
 	fileHandler *file.Handler
 }
 
-func NewFileSession() *FileSession {
-	dir := "data/session"
-	fileHandler, _ := file.NewFileHandler(dir)
+func NewFileSession(dir string) (*FileSession, error) {
+	fileHandler, err := file.NewFileHandler(dir)
+	if err != nil {
+		return nil, fmt.Errorf("session: failed to init file handler: %w", err)
+	}
 	return &FileSession{
 		dir:         dir,
 		fileHandler: fileHandler,
-	}
+	}, nil
 }
 
 func (s *FileSession) fileName(sessionId string) string {
@@ -29,24 +32,21 @@ func (s *FileSession) fileName(sessionId string) string {
 }
 
 func (s *FileSession) Clear(ctx context.Context, sessionId string) error {
-	fileName := s.fileName(sessionId)
-	err := s.fileHandler.Clear(fileName)
-	return err
+	return s.fileHandler.Clear(s.fileName(sessionId))
 }
 
 func (s *FileSession) Get(ctx context.Context, sessionId string) []llm.Message {
 	var messages []llm.Message
 	fileName := s.fileName(sessionId)
+
 	fileBytes, err := s.fileHandler.Read(fileName)
 	if err != nil {
-		// Empty messages []
-		logger.Errorf("read file %s error: %v", fileName, err)
+		logger.Info(ctx, "session: read file error", fileName, err.Error())
 		return messages
 	}
 
-	err = json.Unmarshal(fileBytes, &messages)
-	if err != nil {
-		logger.Errorf("unmarshal bytes %s error: %v", fileName, err)
+	if err := json.Unmarshal(fileBytes, &messages); err != nil {
+		logger.Info(ctx, "session: unmarshal error", fileName, err.Error())
 		return []llm.Message{}
 	}
 
@@ -54,21 +54,26 @@ func (s *FileSession) Get(ctx context.Context, sessionId string) []llm.Message {
 }
 
 func (s *FileSession) Set(ctx context.Context, sessionId string, msg llm.Message) error {
-	var messages []llm.Message = s.Get(ctx, sessionId)
-
+	messages := s.Get(ctx, sessionId)
 	messages = append(messages, msg)
+
 	fileBytes, err := json.MarshalIndent(messages, "", "  ")
 	if err != nil {
-		logger.Errorf("marshal data.error: %v", err)
-		return err
+		return fmt.Errorf("session: marshal error: %w", err)
 	}
 
 	return s.fileHandler.Write(s.fileName(sessionId), fileBytes)
 }
 
-func (s *FileSession) SetMany(ctx context.Context, sessionId string, msg []llm.Message) error {
-	for _, msg := range msg {
-		s.Set(ctx, sessionId, msg)
+func (s *FileSession) SetMany(ctx context.Context, sessionId string, msgs []llm.Message) error {
+	if len(msgs) == 0 {
+		return nil
 	}
-	return nil
+
+	fileBytes, err := json.MarshalIndent(msgs, "", "  ")
+	if err != nil {
+		return fmt.Errorf("session: marshal error: %w", err)
+	}
+
+	return s.fileHandler.Write(s.fileName(sessionId), fileBytes)
 }

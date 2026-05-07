@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/aky/aky_agent/pkg/httpclient"
@@ -14,18 +13,22 @@ import (
 type GemmaLLM struct {
 	provider string
 	url      string
+	apiKey   string
+	model    string
 }
 
-func NewGemmaLLM() *GemmaLLM {
+func NewGemmaLLM(url, apiKey, model string) *GemmaLLM {
 	return &GemmaLLM{
 		provider: "gemma",
-		url:      os.Getenv("LLM_URL"),
+		url:      url,
+		apiKey:   apiKey,
+		model:    model,
 	}
 }
 
 func (g *GemmaLLM) Chat(ctx context.Context, messages []Message, tools []Tool) (*ResponseBody, error) {
 	reqBody := RequestBody{
-		Model:       os.Getenv("LLM_MODEL"),
+		Model:       g.model,
 		Messages:    messages,
 		Temperature: 0,
 		MaxTokens:   10000,
@@ -40,7 +43,7 @@ func (g *GemmaLLM) Chat(ctx context.Context, messages []Message, tools []Tool) (
 	_, err := httpclient.GetClient().Do(ctx, &httpclient.RequestOptions{
 		Method:        http.MethodPost,
 		URL:           g.url,
-		Headers:       map[string]string{"Authorization": "Bearer " + os.Getenv("LLM_API_KEY")},
+		Headers:       map[string]string{"Authorization": "Bearer " + g.apiKey},
 		Body:          reqBody,
 		ReadTimeout:   30 * time.Second,
 		LogReqRes:     true,
@@ -54,7 +57,6 @@ func (g *GemmaLLM) Chat(ctx context.Context, messages []Message, tools []Tool) (
 		return nil, fmt.Errorf("gemma returned empty choices")
 	}
 
-	content := res.Choices[0].Message.Content
-	logger.Info(ctx, "LLM response received", nil, content)
+	logger.Info(ctx, "LLM response received", nil, res.Choices[0].Message.Content)
 	return &res, nil
 }

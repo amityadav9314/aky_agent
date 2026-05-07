@@ -1,45 +1,57 @@
 package app
 
 import (
-	"os"
+	"log"
 
 	"github.com/aky/aky_agent/internal/agent"
 	"github.com/aky/aky_agent/internal/agent/llm"
 	"github.com/aky/aky_agent/internal/agent/session"
 	"github.com/aky/aky_agent/internal/agent/tools"
+	"github.com/aky/aky_agent/internal/config"
 	"github.com/aky/aky_agent/internal/http/handler"
+	"github.com/aky/aky_agent/pkg/internetsearch/tavily"
 )
 
 type App struct {
+	Config       *config.Config
 	AgentHandler *handler.AgentHandler
 }
 
-func New() *App {
-	activeLLM := os.Getenv("LLM_ACTIVE")
-	var model agent.LLM
-	if activeLLM == "groq" {
-		model = llm.NewGroqLLM()
-	} else {
-		model = llm.NewGemmaLLM()
-	}
+func New(cfg *config.Config) *App {
+	model := newLLM(cfg)
 
-	// Tools registry
+	// Tools
+	tavilyClient := tavily.NewClient(cfg.Tavily.APIKey)
 	registry := agent.NewToolRegistry()
-	timeTool := &tools.TimeTool{}
-	internetSearchTool := &tools.InternetSearchTool{}
-	_ = registry.RegisterTool(timeTool)
-	_ = registry.RegisterTool(internetSearchTool)
+	_ = registry.RegisterTool(&tools.TimeTool{})
+	_ = registry.RegisterTool(tools.NewInternetSearchTool(tavilyClient))
 
 	// Session
-	agentSession := session.NewFileSession()
+	agentSession, err := session.NewFileSession(cfg.Session.Dir)
+	if err != nil {
+		log.Fatalf("failed to init session: %v", err)
+	}
 
-	// agent
-	a := agent.NewAgent(model, registry, agentSession)
+	// Agent
+	a := agent.NewAgent(model, registry, agentSession, agent.AgentConfig{
+		MaxTries:       cfg.LLM.MaxTries,
+		SummarizeAfter: cfg.Session.SummarizeAfter,
+	})
 
-	// handler
+	// Handler
 	agentHandler := handler.NewAgentHandler(a)
 
 	return &App{
+		Config:       cfg,
 		AgentHandler: agentHandler,
+	}
+}
+
+func newLLM(cfg *config.Config) agent.LLM {
+	switch cfg.LLM.Active {
+	case "groq":
+		return llm.NewGroqLLM(cfg.LLM.URL, cfg.LLM.APIKey, cfg.LLM.Model)
+	default:
+		return llm.NewGemmaLLM(cfg.LLM.URL, cfg.LLM.APIKey, cfg.LLM.Model)
 	}
 }

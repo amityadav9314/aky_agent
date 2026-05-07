@@ -4,19 +4,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"strconv"
 
 	"github.com/aky/aky_agent/internal/agent/llm"
-	"github.com/aky/aky_agent/internal/agent/session"
 	"github.com/aky/aky_agent/pkg/logger"
 )
+
+type AgentConfig struct {
+	MaxTries       int
+	SummarizeAfter int
+}
 
 type Agent struct {
 	llm      LLM
 	registry *ToolRegistry
 	session  Session
-	maxTries int
+	cfg      AgentConfig
 }
 
 type Request struct {
@@ -24,31 +26,28 @@ type Request struct {
 	SessionId string `json:"sessionId"`
 }
 
-func NewAgent(llm LLM, registry *ToolRegistry, agentSession *session.FileSession) *Agent {
-	tries := 5
-	if n, err := strconv.Atoi(os.Getenv("LLM_TRY_COUNT")); err == nil && n > 0 {
-		tries = n
-	}
+func NewAgent(llm LLM, registry *ToolRegistry, session Session, cfg AgentConfig) *Agent {
 	return &Agent{
 		llm:      llm,
 		registry: registry,
-		maxTries: tries,
-		session:  agentSession,
+		session:  session,
+		cfg:      cfg,
 	}
 }
 
 func (a *Agent) Run(ctx context.Context, agentRequest Request) (string, error) {
-	oldSession := a.GetOldSession(ctx, agentRequest)
+	oldSession := a.getOldSession(ctx, agentRequest)
 
 	sysMsg := llm.Message{Role: "system", Content: SystemPrompt}
 	usrMsg := llm.Message{Role: "user", Content: agentRequest.Query}
 
 	a.recreateSession(ctx, agentRequest, sysMsg, oldSession, usrMsg)
 
-	messages := []llm.Message{sysMsg, usrMsg}
-	messages = append(oldSession, messages...)
+	messages := []llm.Message{sysMsg}
+	messages = append(messages, oldSession...)
+	messages = append(messages, usrMsg)
 
-	for i := 0; i < a.maxTries; i++ {
+	for i := 0; i < a.cfg.MaxTries; i++ {
 		resp, err := a.llm.Chat(ctx, messages, a.registry.Definitions())
 		if err != nil {
 			return "", fmt.Errorf("llm chat failed: %w", err)
@@ -65,15 +64,12 @@ func (a *Agent) Run(ctx context.Context, agentRequest Request) (string, error) {
 			a.session.Set(ctx, agentRequest.SessionId, assistantMsg)
 		}
 
-		// If the model stops, we have a final answer (or refusal – but you can handle that)
 		if choice.FinishReason == "stop" {
 			return assistantMsg.Content, nil
 		}
 
-		// The model requested one or more tool calls
 		if len(assistantMsg.ToolCalls) > 0 {
 			messages = a.processToolCall(ctx, agentRequest, assistantMsg, messages)
-			// Continue the loop – the model will see the results and decide next step
 			continue
 		}
 
@@ -90,7 +86,6 @@ func (a *Agent) recreateSession(
 	oldSession []llm.Message,
 	usrMsg llm.Message,
 ) {
-	// Setting the user request
 	a.session.Clear(ctx, agentRequest.SessionId)
 	a.session.Set(ctx, agentRequest.SessionId, sysMsg)
 	a.session.SetMany(ctx, agentRequest.SessionId, oldSession)
@@ -106,8 +101,6 @@ func (a *Agent) processToolCall(
 	for _, tc := range assistantMsg.ToolCalls {
 		tool, found := a.registry.Get(tc.Function.Name)
 		if !found {
-			// Let the model know the tool doesn't exist
-			// No need to add this in session????
 			toolNotFoundMsg := llm.Message{
 				Role:       "tool",
 				ToolCallID: tc.Id,
@@ -118,13 +111,11 @@ func (a *Agent) processToolCall(
 			continue
 		}
 
-		// Execute the tool. Arguments is a JSON string or object; convert if needed.
 		result, err := tool.Run(ctx, tc.Function.Arguments)
 		if err != nil {
 			result = fmt.Sprintf("Tool error: %v", err)
 		}
 
-		// Append the tool result with the correct tool_call_id
 		toolResult := llm.Message{
 			Role:       "tool",
 			ToolCallID: tc.Id,
@@ -132,33 +123,25 @@ func (a *Agent) processToolCall(
 			Name:       tc.Function.Name,
 		}
 		messages = append(messages, toolResult)
-		//a.session.Set(ctx, agentRequest.SessionId, toolResult)
 	}
 	return messages
 }
 
-func (a *Agent) GetOldSession(ctx context.Context, agentRequest Request) []llm.Message {
+func (a *Agent) getOldSession(ctx context.Context, agentRequest Request) []llm.Message {
 	oldSession := a.session.Get(ctx, agentRequest.SessionId)
-	// Remove system role type element
-	filtered := make([]llm.Message, 0)
 
+	filtered := make([]llm.Message, 0, len(oldSession))
 	for _, msg := range oldSession {
 		if msg.Role != "system" {
 			filtered = append(filtered, msg)
 		}
 	}
 
-	turnsTillNow := len(filtered) / 2 // because user and assistant makes 1 turn
-	var summarizeAtTurn int = 0
-	if n, err := strconv.Atoi(os.Getenv("SUMMARIZE_AFTER_TURN")); err == nil && n > 0 {
-		summarizeAtTurn = n
-	}
-	if turnsTillNow == 0 || summarizeAtTurn > turnsTillNow {
-		// Dont GetOldSession
+	turnsTillNow := len(filtered) / 2
+	if turnsTillNow == 0 || a.cfg.SummarizeAfter == 0 || a.cfg.SummarizeAfter > turnsTillNow {
 		return filtered
 	}
 
-	// Summarize
 	logger.Info(ctx, "Summary triggered", "", "")
 	summary, _ := Summarize(ctx, filtered, a)
 	return []llm.Message{
