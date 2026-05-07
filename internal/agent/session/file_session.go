@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/aky/aky_agent/internal/agent/llm"
+	"github.com/aky/aky_agent/internal/config"
 	"github.com/aky/aky_agent/pkg/file"
 	"github.com/aky/aky_agent/pkg/logger"
 )
@@ -16,13 +17,20 @@ type FileSession struct {
 	fileHandler *file.Handler
 }
 
-func NewFileSession(dir string) (*FileSession, error) {
-	fileHandler, err := file.NewFileHandler(dir)
+func NewFileSession(c config.SessionConfig) (*FileSession, error) {
+	var l file.Locker
+	strategy := c.LockStrategy
+	if strategy == config.LockStrategyPerFile {
+		l = file.NewLockerPerFile()
+	} else {
+		l = file.NewLockerStriped()
+	}
+	fileHandler, err := file.NewFileHandler(c.Dir, l)
 	if err != nil {
 		return nil, fmt.Errorf("session: failed to init file handler: %w", err)
 	}
 	return &FileSession{
-		dir:         dir,
+		dir:         c.Dir,
 		fileHandler: fileHandler,
 	}, nil
 }

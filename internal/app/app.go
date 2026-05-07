@@ -27,7 +27,7 @@ func New(cfg *config.Config) *App {
 	_ = registry.RegisterTool(tools.NewInternetSearchTool(tavilyClient))
 
 	// Session
-	agentSession, err := session.NewFileSession(cfg.Session.Dir)
+	agentSession, err := session.NewFileSession(cfg.Session)
 	if err != nil {
 		log.Fatalf("failed to init session: %v", err)
 	}

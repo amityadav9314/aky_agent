@@ -6,6 +6,21 @@ import (
 	"strconv"
 )
 
+type EnvKey string
+
+const (
+	ServerPort       EnvKey = "SERVER_PORT"
+	LLMActive        EnvKey = "LLM_ACTIVE"
+	LLMURL           EnvKey = "LLM_URL"
+	LLMAPIKey        EnvKey = "LLM_API_KEY"
+	LLMModel         EnvKey = "LLM_MODEL"
+	LLMTryCount      EnvKey = "LLM_TRY_COUNT"
+	TavilyAPIKey     EnvKey = "TAVILY_API_KEY"
+	SessionDir       EnvKey = "SESSION_DIR"
+	SummarizeAfter   EnvKey = "SUMMARIZE_AFTER_TURN"
+	FileLockStrategy EnvKey = "LOCK_STRATEGY"
+)
+
 type Config struct {
 	Server  ServerConfig
 	LLM     LLMConfig
@@ -29,29 +44,38 @@ type TavilyConfig struct {
 	APIKey string
 }
 
+type LockStrategy string
+
+const (
+	LockStrategyPerFile LockStrategy = "perfile"
+	LockStrategyStriped LockStrategy = "striped"
+)
+
 type SessionConfig struct {
-	Dir              string
-	SummarizeAfter   int
+	Dir            string
+	SummarizeAfter int
+	LockStrategy   LockStrategy
 }
 
 func Load() (*Config, error) {
 	cfg := &Config{
 		Server: ServerConfig{
-			Port: envOrDefault("SERVER_PORT", "8080"),
+			Port: envOrDefault(ServerPort, "8080"),
 		},
 		LLM: LLMConfig{
-			Active:   envOrDefault("LLM_ACTIVE", "gemma"),
-			URL:      os.Getenv("LLM_URL"),
-			APIKey:   os.Getenv("LLM_API_KEY"),
-			Model:    os.Getenv("LLM_MODEL"),
-			MaxTries: envIntOrDefault("LLM_TRY_COUNT", 5),
+			Active:   envOrDefault(LLMActive, "gemma"),
+			URL:      envOrPanic(LLMURL),
+			APIKey:   envOrPanic(LLMAPIKey),
+			Model:    envOrPanic(LLMModel),
+			MaxTries: envIntOrDefault(LLMTryCount, 5),
 		},
 		Tavily: TavilyConfig{
-			APIKey: os.Getenv("TAVILY_API_KEY"),
+			APIKey: envOrPanic(TavilyAPIKey),
 		},
 		Session: SessionConfig{
-			Dir:            envOrDefault("SESSION_DIR", "data/session"),
-			SummarizeAfter: envIntOrDefault("SUMMARIZE_AFTER_TURN", 0),
+			Dir:            envOrDefault(SessionDir, "data/session"),
+			SummarizeAfter: envIntOrDefault(SummarizeAfter, 0),
+			LockStrategy:   LockStrategy(envOrDefault(FileLockStrategy, string(LockStrategyStriped))),
 		},
 	}
 
@@ -72,18 +96,31 @@ func (c *Config) validate() error {
 	if c.LLM.Model == "" {
 		return fmt.Errorf("config: LLM_MODEL is required")
 	}
+	switch c.Session.LockStrategy {
+	case LockStrategyPerFile, LockStrategyStriped:
+	default:
+		return fmt.Errorf("config: LOCK_STRATEGY must be %q or %q, got %q",
+			LockStrategyPerFile, LockStrategyStriped, c.Session.LockStrategy)
+	}
 	return nil
 }
 
-func envOrDefault(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
+func envOrPanic(key EnvKey) string {
+	if v := os.Getenv(string(key)); v != "" {
+		return v
+	}
+	panic(fmt.Sprintf("envOrPanic(%s): environment variable not set", key))
+}
+
+func envOrDefault(key EnvKey, fallback string) string {
+	if v := os.Getenv(string(key)); v != "" {
 		return v
 	}
 	return fallback
 }
 
-func envIntOrDefault(key string, fallback int) int {
-	v := os.Getenv(key)
+func envIntOrDefault(key EnvKey, fallback int) int {
+	v := os.Getenv(string(key))
 	if v == "" {
 		return fallback
 	}

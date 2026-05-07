@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/aky/aky_agent/internal/agent/llm"
@@ -9,11 +10,14 @@ import (
 
 // Summarize return a summary of given list of turns of messages from a chat
 func Summarize(ctx context.Context, messages []llm.Message, agent *Agent) (string, error) {
+
+	stringifiedMsg, err := json.Marshal(messages)
 	systemMsg := llm.Message{
 		Role:    "system",
-		Content: summaryPrompt,
+		Content: summaryPrompt + "\n" + string(stringifiedMsg),
 	}
-	messages = append([]llm.Message{systemMsg}, messages...)
+	messages = append([]llm.Message{systemMsg})
+
 	res, err := agent.llm.Chat(ctx, messages, nil)
 
 	if err != nil {

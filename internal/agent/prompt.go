@@ -46,5 +46,4 @@ Output format:
 ...
 
 Conversation:
-{{conversation}}
 `

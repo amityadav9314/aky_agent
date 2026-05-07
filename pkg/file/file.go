@@ -7,10 +7,11 @@ import (
 )
 
 type Handler struct {
-	BaseDir string
+	baseDir string
+	locker  Locker
 }
 
-func NewFileHandler(baseDir string) (*Handler, error) {
+func NewFileHandler(baseDir string, locker Locker) (*Handler, error) {
 	if baseDir == "" {
 		return nil, errors.New("baseDir is empty")
 	}
@@ -21,12 +22,13 @@ func NewFileHandler(baseDir string) (*Handler, error) {
 	}
 
 	return &Handler{
-		BaseDir: baseDir,
+		baseDir: baseDir,
+		locker:  locker,
 	}, nil
 }
 
 func (f *Handler) Path(fileName string) string {
-	path := filepath.Join(f.BaseDir, fileName)
+	path := filepath.Join(f.baseDir, fileName)
 	return path
 }
 
@@ -56,11 +58,15 @@ func (f *Handler) CreateIfNotExists(fileName string) error {
 }
 
 func (f *Handler) Write(fileName string, data []byte) error {
+	f.locker.Lock(fileName)
+	defer f.locker.Unlock(fileName)
 	path := f.Path(fileName)
 	return os.WriteFile(path, data, 0644)
 }
 
 func (f *Handler) Append(fileName string, data []byte) error {
+	f.locker.Lock(fileName)
+	defer f.locker.Unlock(fileName)
 	path := f.Path(fileName)
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 	if err != nil {
@@ -73,12 +79,16 @@ func (f *Handler) Append(fileName string, data []byte) error {
 }
 
 func (f *Handler) Read(fileName string) ([]byte, error) {
+	f.locker.RLock(fileName)
+	defer f.locker.RUnlock(fileName)
 	path := f.Path(fileName)
 
 	return os.ReadFile(path)
 }
 
 func (f *Handler) Delete(fileName string) error {
+	f.locker.Lock(fileName)
+	defer f.locker.Unlock(fileName)
 	path := f.Path(fileName)
 
 	err := os.Remove(path)
@@ -90,6 +100,8 @@ func (f *Handler) Delete(fileName string) error {
 }
 
 func (f *Handler) Clear(fileName string) error {
+	f.locker.Lock(fileName)
+	defer f.locker.Unlock(fileName)
 	path := f.Path(fileName)
 
 	file, err := os.OpenFile(
