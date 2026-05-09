@@ -2,6 +2,7 @@ package file
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 )
@@ -55,6 +56,42 @@ func (f *Handler) CreateIfNotExists(fileName string) error {
 	}
 
 	return file.Close()
+}
+
+func (f *Handler) Copy(srcFile, targetDir, newName string) error {
+	f.locker.RLock(srcFile)
+	defer f.locker.RUnlock(srcFile)
+	// Ensure target directory exists
+	err := os.MkdirAll(targetDir, os.ModePerm)
+	if err != nil {
+		return err
+	}
+
+	// Open source file
+	src, err := os.Open(f.Path(srcFile))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if src == nil {
+		// this is new session case
+		return nil
+	}
+	defer src.Close()
+
+	// Destination path
+	dstPath := filepath.Join(targetDir, newName)
+
+	// Create destination file
+	// os.Create truncates if file already exists => overwrite
+	dst, err := os.Create(dstPath)
+	if err != nil {
+		return err
+	}
+	defer dst.Close()
+
+	// Copy content
+	_, err = io.Copy(dst, src)
+	return err
 }
 
 func (f *Handler) Write(fileName string, data []byte) error {

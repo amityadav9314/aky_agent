@@ -9,7 +9,6 @@ import (
 	"github.com/aky/aky_agent/internal/agent/tools"
 	"github.com/aky/aky_agent/internal/config"
 	"github.com/aky/aky_agent/internal/http/handler"
-	"github.com/aky/aky_agent/pkg/internetsearch/tavily"
 )
 
 type App struct {
@@ -21,10 +20,10 @@ func New(cfg *config.Config) *App {
 	model := newLLM(cfg)
 
 	// Tools
-	tavilyClient := tavily.NewClient(cfg.Tavily.APIKey)
+	//tavilyClient := tavily.NewClient(cfg.Tavily.APIKey)
 	registry := agent.NewToolRegistry()
 	_ = registry.RegisterTool(&tools.TimeTool{})
-	_ = registry.RegisterTool(tools.NewInternetSearchTool(tavilyClient))
+	//_ = registry.RegisterTool(tools.NewInternetSearchTool(tavilyClient))
 
 	// Session
 	agentSession, err := session.NewFileSession(cfg.Session)

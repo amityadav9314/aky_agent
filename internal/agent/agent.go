@@ -61,7 +61,7 @@ func (a *Agent) Run(ctx context.Context, agentRequest Request) (string, error) {
 		assistantMsg := choice.Message
 		if assistantMsg.Content != "" {
 			messages = append(messages, assistantMsg)
-			a.session.Set(ctx, agentRequest.SessionId, assistantMsg)
+			a.session.Set(ctx, agentRequest.SessionId, messages)
 		}
 
 		if choice.FinishReason == "stop" {
@@ -86,10 +86,13 @@ func (a *Agent) recreateSession(
 	oldSession []llm.Message,
 	usrMsg llm.Message,
 ) {
+
 	a.session.Clear(ctx, agentRequest.SessionId)
-	a.session.Set(ctx, agentRequest.SessionId, sysMsg)
-	a.session.SetMany(ctx, agentRequest.SessionId, oldSession)
-	a.session.Set(ctx, agentRequest.SessionId, usrMsg)
+	msgs := make([]llm.Message, 0)
+	msgs = append(msgs, sysMsg)
+	msgs = append(msgs, oldSession...)
+	msgs = append(msgs, usrMsg)
+	a.session.Set(ctx, agentRequest.SessionId, msgs)
 }
 
 func (a *Agent) processToolCall(
