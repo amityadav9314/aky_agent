@@ -61,21 +61,9 @@ func (s *FileSession) Get(ctx context.Context, sessionId string) []llm.Message {
 	return messages
 }
 
-func (s *FileSession) Set(ctx context.Context, sessionId string, msg llm.Message) error {
-	messages := s.Get(ctx, sessionId)
-	messages = append(messages, msg)
-
-	fileBytes, err := json.MarshalIndent(messages, "", "  ")
-	if err != nil {
-		return fmt.Errorf("session: marshal error: %w", err)
-	}
-
-	return s.fileHandler.Write(s.fileName(sessionId), fileBytes)
-}
-
-func (s *FileSession) SetMany(ctx context.Context, sessionId string, msgs []llm.Message) error {
-	if len(msgs) == 0 {
-		return nil
+func (s *FileSession) Set(ctx context.Context, sessionId string, msgs []llm.Message) error {
+	if err := s.backup(ctx, sessionId); err != nil {
+		return fmt.Errorf("session: backup failed: %w", err)
 	}
 
 	fileBytes, err := json.MarshalIndent(msgs, "", "  ")
@@ -83,5 +71,39 @@ func (s *FileSession) SetMany(ctx context.Context, sessionId string, msgs []llm.
 		return fmt.Errorf("session: marshal error: %w", err)
 	}
 
-	return s.fileHandler.Write(s.fileName(sessionId), fileBytes)
+	if err := s.fileHandler.Write(s.fileName(sessionId), fileBytes); err != nil {
+		logger.Info(ctx, "session: write failed, restoring backup", sessionId, err.Error())
+		if restoreErr := s.restore(ctx, sessionId); restoreErr != nil {
+			return fmt.Errorf("session: write failed AND restore failed: write=%w, restore=%v", err, restoreErr)
+		}
+		return fmt.Errorf("session: write failed (restored from backup): %w", err)
+	}
+
+	//s.deleteBackup(sessionId)
+	return nil
+}
+
+func (s *FileSession) backupName(sessionId string) string {
+	return s.fileName(sessionId) + ".backup"
+}
+
+func (s *FileSession) backup(ctx context.Context, sessionId string) error {
+	fileName := s.fileName(sessionId)
+	return s.fileHandler.Copy(fileName, s.dir, s.backupName(sessionId))
+}
+
+func (s *FileSession) restore(ctx context.Context, sessionId string) error {
+	backupName := s.backupName(sessionId)
+	backupData, err := s.fileHandler.Read(backupName)
+	if err != nil {
+		return fmt.Errorf("session: could not read backup: %w", err)
+	}
+	if err := s.fileHandler.Write(s.fileName(sessionId), backupData); err != nil {
+		return fmt.Errorf("session: could not write restored data: %w", err)
+	}
+	return nil
+}
+
+func (s *FileSession) deleteBackup(sessionId string) {
+	s.fileHandler.Delete(s.backupName(sessionId))
 }
