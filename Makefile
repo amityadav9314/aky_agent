@@ -1,10 +1,13 @@
-.PHONY: build run test lint
+.PHONY: build run cli test lint
 
 build:
 	go build ./...
 
 run:
-	go run ./cmd/main.go
+	go run ./cmd/server
+
+cli:
+	go run ./cmd/cli
 
 test:
 	go test ./...
