@@ -17,6 +17,7 @@ const (
 	LLMTryCount      EnvKey = "LLM_TRY_COUNT"
 	TavilyAPIKey     EnvKey = "TAVILY_API_KEY"
 	SessionDir       EnvKey = "SESSION_DIR"
+	MemoryDir        EnvKey = "MEMORY_DIR"
 	SummarizeAfter   EnvKey = "SUMMARIZE_AFTER_TURN"
 	FileLockStrategy EnvKey = "LOCK_STRATEGY"
 )
@@ -26,6 +27,7 @@ type Config struct {
 	LLM     LLMConfig
 	Tavily  TavilyConfig
 	Session SessionConfig
+	Memory  MemoryConfig
 }
 
 type ServerConfig struct {
@@ -50,6 +52,11 @@ const (
 	LockStrategyPerFile LockStrategy = "perfile"
 	LockStrategyStriped LockStrategy = "striped"
 )
+
+type MemoryConfig struct {
+	Dir          string
+	LockStrategy LockStrategy
+}
 
 type SessionConfig struct {
 	Dir            string
@@ -76,6 +83,10 @@ func Load() (*Config, error) {
 			Dir:            envOrDefault(SessionDir, "data/session"),
 			SummarizeAfter: envIntOrDefault(SummarizeAfter, 0),
 			LockStrategy:   LockStrategy(envOrDefault(FileLockStrategy, string(LockStrategyStriped))),
+		},
+		Memory: MemoryConfig{
+			Dir:          envOrDefault(MemoryDir, "data/memory"),
+			LockStrategy: LockStrategy(envOrDefault(FileLockStrategy, string(LockStrategyStriped))),
 		},
 	}
 
