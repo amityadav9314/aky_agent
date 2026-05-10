@@ -47,3 +47,31 @@ Output format:
 
 Conversation:
 `
+
+const memoryCleanPrompt = `You are a memory cleanup assistant.
+
+You will receive a user's memory file. Your job is to return a cleaned version of it.
+
+Rules:
+- Remove any entries marked as [DELETED]
+- Remove duplicate or redundant entries (keep the most recent/specific version)
+- Remove outdated information that contradicts newer entries
+- Merge similar entries into one concise entry
+- Keep all useful facts, preferences, and context about the user
+- Preserve the bullet-point format (each memory starts with "- ")
+- Do NOT add any new information that wasn't in the original
+- Do NOT add commentary, headers, or explanations
+- Return ONLY the cleaned memory list, nothing else
+
+Example input:
+- User likes dark mode
+- [DELETED] User prefers light theme
+- User is learning Golang
+- User likes dark mode
+- User's name is Akash
+
+Example output:
+- User likes dark mode
+- User is learning Golang
+- User's name is Akash
+`

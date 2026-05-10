@@ -19,26 +19,26 @@ import (
 
 var (
 	titleStyle = lipgloss.NewStyle().
-			Bold(true).
-			Foreground(lipgloss.Color("#FF79C6")).
-			BorderStyle(lipgloss.DoubleBorder()).
-			BorderForeground(lipgloss.Color("#BD93F9")).
-			Padding(0, 2)
+		Bold(true).
+		Foreground(lipgloss.Color("#FF79C6")).
+		BorderStyle(lipgloss.DoubleBorder()).
+		BorderForeground(lipgloss.Color("#BD93F9")).
+		Padding(0, 2)
 
 	promptStyle = lipgloss.NewStyle().
-			Bold(true).
-			Foreground(lipgloss.Color("#50FA7B"))
+		Bold(true).
+		Foreground(lipgloss.Color("#50FA7B"))
 
 	sessionStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("#8BE9FD")).
-			Italic(true)
+		Foreground(lipgloss.Color("#8BE9FD")).
+		Italic(true)
 
 	errorStyle = lipgloss.NewStyle().
-			Bold(true).
-			Foreground(lipgloss.Color("#FF5555"))
+		Bold(true).
+		Foreground(lipgloss.Color("#FF5555"))
 
 	dimStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("#6272A4"))
+		Foreground(lipgloss.Color("#6272A4"))
 
 	spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 )
@@ -46,6 +46,7 @@ var (
 type apiRequest struct {
 	Query     string `json:"query"`
 	SessionId string `json:"sessionId"`
+	UserId    string `json:"userId"`
 }
 
 type apiResponse struct {
@@ -64,9 +65,18 @@ func main() {
 	fmt.Println()
 
 	scanner := bufio.NewScanner(os.Stdin)
+
+	fmt.Print(promptStyle.Render("User ID: "))
+	scanner.Scan()
+	userID := strings.TrimSpace(scanner.Text())
+	if userID == "" {
+		userID = "default"
+	}
+
 	sessionID := askForSession(scanner)
 
 	fmt.Println()
+	fmt.Println(sessionStyle.Render("User:    " + userID))
 	fmt.Println(sessionStyle.Render("Session: " + sessionID))
 	fmt.Println(dimStyle.Render("Type your message and press Enter. Type /quit to exit, /new for new session, /clear to clear screen."))
 	fmt.Println()
@@ -108,7 +118,7 @@ func main() {
 			continue
 		}
 
-		response, err := queryAgent(baseURL, sessionID, input)
+		response, err := queryAgent(baseURL, sessionID, userID, input)
 		if err != nil {
 			fmt.Println(errorStyle.Render("Error: " + err.Error()))
 			fmt.Println()
@@ -151,13 +161,14 @@ func askForSession(scanner *bufio.Scanner) string {
 	return uuid.New().String()
 }
 
-func queryAgent(baseURL, sessionID, query string) (string, error) {
+func queryAgent(baseURL, sessionID, userID, query string) (string, error) {
 	done := make(chan struct{})
 	go showSpinner(done)
 
 	reqBody := apiRequest{
 		Query:     query,
 		SessionId: sessionID,
+		UserId:    userID,
 	}
 
 	body, err := json.Marshal(reqBody)

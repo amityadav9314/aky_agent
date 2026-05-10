@@ -19,26 +19,39 @@ type Agent struct {
 	registry *ToolRegistry
 	session  Session
 	cfg      AgentConfig
+	memory   Memory
 }
 
 type Request struct {
 	Query     string `json:"query"`
 	SessionId string `json:"sessionId"`
+	UserId    string `json:"userId"`
 }
 
-func NewAgent(llm LLM, registry *ToolRegistry, session Session, cfg AgentConfig) *Agent {
+func NewAgent(llm LLM, registry *ToolRegistry, session Session, memory Memory, cfg AgentConfig) *Agent {
 	return &Agent{
 		llm:      llm,
 		registry: registry,
 		session:  session,
 		cfg:      cfg,
+		memory:   memory,
 	}
 }
 
 func (a *Agent) Run(ctx context.Context, agentRequest Request) (string, error) {
+	if agentRequest.UserId == "" {
+		panic("userId is empty")
+	}
+
+	ctx = ContextWithUserID(ctx, agentRequest.UserId)
 	oldSession := a.getOldSession(ctx, agentRequest)
 
-	sysMsg := llm.Message{Role: "system", Content: SystemPrompt}
+	var sysPrompt string = SystemPrompt
+	memory, err := a.memory.Get(agentRequest.UserId)
+	if err == nil && memory != "" {
+		sysPrompt = SystemPrompt + "\n" + "User Memory: " + memory
+	}
+	sysMsg := llm.Message{Role: "system", Content: sysPrompt}
 	usrMsg := llm.Message{Role: "user", Content: agentRequest.Query}
 
 	a.recreateSession(ctx, agentRequest, sysMsg, oldSession, usrMsg)
@@ -59,12 +72,11 @@ func (a *Agent) Run(ctx context.Context, agentRequest Request) (string, error) {
 
 		choice := resp.Choices[0]
 		assistantMsg := choice.Message
-		if assistantMsg.Content != "" {
-			messages = append(messages, assistantMsg)
-			a.session.Set(ctx, agentRequest.SessionId, messages)
-		}
+
+		messages = append(messages, assistantMsg)
 
 		if choice.FinishReason == "stop" {
+			a.session.Set(ctx, agentRequest.SessionId, messages)
 			return assistantMsg.Content, nil
 		}
 
@@ -73,6 +85,7 @@ func (a *Agent) Run(ctx context.Context, agentRequest Request) (string, error) {
 			continue
 		}
 
+		a.session.Set(ctx, agentRequest.SessionId, messages)
 		return assistantMsg.Content, nil
 	}
 
@@ -147,7 +160,43 @@ func (a *Agent) getOldSession(ctx context.Context, agentRequest Request) []llm.M
 
 	logger.Info(ctx, "Summary triggered", "", "")
 	summary, _ := Summarize(ctx, filtered, a)
+	go a.cleanMemory(agentRequest.UserId)
 	return []llm.Message{
 		{Role: "assistant", Content: "Summary till now:\n" + summary},
 	}
+}
+
+// cleanMemory calls LLM to deduplicate, remove [DELETED] entries, and consolidate the memory file.
+// Runs async (fire-and-forget) so it doesn't add latency to the main agent loop.
+func (a *Agent) cleanMemory(userID string) {
+	ctx := context.Background()
+
+	mem, err := a.memory.Get(userID)
+	if err != nil || mem == "" {
+		return
+	}
+
+	systemMsg := llm.Message{
+		Role:    "system",
+		Content: memoryCleanPrompt + "\nMemory:\n" + mem,
+	}
+	messages := []llm.Message{systemMsg}
+
+	res, err := a.llm.Chat(ctx, messages, nil)
+	if err != nil {
+		logger.Info(ctx, "cleanMemory: llm chat failed", "", err.Error())
+		return
+	}
+
+	if len(res.Choices) == 0 {
+		return
+	}
+
+	newMem := res.Choices[0].Message.Content
+	if newMem == "" {
+		return
+	}
+
+	a.memory.FullClean(userID)
+	a.memory.Add(userID, newMem)
 }
