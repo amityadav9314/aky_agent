@@ -23,7 +23,7 @@ const (
 type IncludeRawContent string
 
 const (
-	IncludeRawContentNone     IncludeRawContent = ""
+	IncludeRawContentNone     IncludeRawContent = "text"
 	IncludeRawContentText     IncludeRawContent = "text"
 	IncludeRawContentMarkdown IncludeRawContent = "markdown"
 )
@@ -78,7 +78,7 @@ func (r *SearchRequest) Normalize() {
 		r.IncludeUsage = &v
 	}
 	if r.IncludeRawContentVal == nil {
-		v := IncludeRawContentNone
+		v := IncludeRawContentText
 		r.IncludeRawContentVal = &v
 	}
 	if r.Country == nil {

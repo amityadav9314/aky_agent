@@ -39,6 +39,7 @@ func NewAgent(llm LLM, registry *ToolRegistry, session Session, memory Memory, c
 }
 
 func (a *Agent) Run(ctx context.Context, agentRequest Request) (string, error) {
+	logger.Info(ctx, "Starting agent query for: "+agentRequest.Query, "", "")
 	if agentRequest.UserId == "" {
 		panic("userId is empty")
 	}

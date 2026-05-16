@@ -25,7 +25,7 @@ func (t *InternetSearchTool) Run(ctx context.Context, input string) (string, err
 	req := &tavily.SearchRequest{
 		Query:          input,
 		TopicVal:       utils.Ptr(tavily.TopicFinance),
-		SearchDepthVal: utils.Ptr(tavily.SearchDepthAdvanced),
+		SearchDepthVal: utils.Ptr(tavily.SearchDepthBasic),
 		MaxResults:     utils.Ptr(10),
 	}
 

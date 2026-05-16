@@ -10,12 +10,31 @@ import (
 
 const requestIDKey = "crId"
 
+type JsonLog struct {
+	Msg  string `json:"msg"`
+	CrId string `json:"crId"`
+	Req  string `json:"req"`
+	Res  string `json:"res"`
+}
+
 func Info(ctx context.Context, msg string, request any, response any) {
 	crId, _ := ctx.Value(requestIDKey).(string)
 	reqStr := toString(request)
 	resStr := toString(response)
-	log.Println(crId, msg, reqStr, resStr)
+	jsonLog := JsonLog{
+		CrId: crId,
+		Req:  reqStr,
+		Res:  resStr,
+		Msg:  msg,
+	}
+	jsonByte, err := json.Marshal(jsonLog)
+	if err != nil {
+		panic("Can not convert to json for logging. Error: " + string(err.Error()))
+	}
+
+	log.Println(string(jsonByte))
 }
+
 func toString(v any) string {
 	if v == nil {
 		return ""
