@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aky/aky_agent/internal/domain"
 	"github.com/aky/aky_agent/pkg/httpclient"
 	"github.com/aky/aky_agent/pkg/logger"
 )
@@ -44,12 +45,12 @@ func (g *GemmaLLM) Chat(ctx context.Context, messages []Message, tools []Tool) (
 
 	var res ResponseBody
 	_, err := httpclient.GetClient().Do(ctx, &httpclient.RequestOptions{
-		Method:      http.MethodPost,
-		URL:         g.url,
-		Headers:     map[string]string{"Authorization": "Bearer " + g.apiKey},
-		Body:        reqBody,
-		ReadTimeout: 30 * time.Second,
-		LogReqRes:   true,
+		Method:        http.MethodPost,
+		URL:           g.url,
+		Headers:       map[string]string{"Authorization": "Bearer " + g.apiKey},
+		Body:          reqBody,
+		ReadTimeout:   30 * time.Second,
+		LogReqRes:     true,
 		ResponseModel: &res,
 	})
 	if err != nil {
@@ -106,7 +107,8 @@ func (g *GemmaLLM) StreamChat(ctx context.Context, messages []Message, tools []T
 
 			var streamRes StreamResponse
 			if err := json.Unmarshal([]byte(data), &streamRes); err != nil {
-				logger.Error(ctx, "failed to unmarshal stream chunk", "CHUNK", data, err)
+				m := domain.MarshalErrorMetric
+				logger.Error(ctx, "failed to unmarshal stream chunk", m.MetricName(ctx), data, err)
 				continue
 			}
 

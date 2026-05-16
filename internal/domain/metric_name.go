@@ -56,9 +56,21 @@ var (
 		Origin:     INT,
 	}
 
-	UnknownErrorMetric = Metric{
+	MarshalErrorMetric = Metric{
 		HttpStatus: 500,
-		ErrorCode:  ErrUnknown,
+		ErrorCode:  ErrMarshal,
+		Origin:     INT,
+	}
+
+	LLMFailedMetric = Metric{
+		HttpStatus: 500,
+		ErrorCode:  ErrLLM,
+		Origin:     INT,
+	}
+
+	GRPCFailed = Metric{
+		HttpStatus: 500,
+		ErrorCode:  ErrGRPCFailed,
 		Origin:     INT,
 	}
 )

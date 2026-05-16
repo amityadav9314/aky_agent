@@ -41,7 +41,7 @@ func main() {
 
 	// 2. Setup gRPC Server
 	grpcSrv := grpc.NewServer()
-	agent.RegisterAgentServiceServer(grpcSrv, a.GRPCHandler)
+	agent.RegisterAgentServiceServer(grpcSrv, a.GRPCAgentHandler)
 
 	// Start HTTP server
 	go func() {

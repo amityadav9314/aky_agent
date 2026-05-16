@@ -9,10 +9,8 @@ import (
 	"strings"
 
 	"github.com/aky/aky_agent/gen/agent"
-	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/google/uuid"
-	"golang.org/x/term"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -82,16 +80,6 @@ func main() {
 	fmt.Println(dimStyle.Render("Type your message and press Enter. Type /quit to exit, /new for new session."))
 	fmt.Println()
 
-	width, _, _ := term.GetSize(int(os.Stdout.Fd()))
-	if width == 0 {
-		width = 120
-	}
-
-	renderer, _ := glamour.NewTermRenderer(
-		glamour.WithAutoStyle(),
-		glamour.WithWordWrap(width),
-	)
-
 	for {
 		fmt.Print(promptStyle.Render("You → "))
 		if !scanner.Scan() {
@@ -114,7 +102,7 @@ func main() {
 		}
 
 		// 2. Execute Streaming Query
-		streamAgent(client, renderer, width, sessionID, userID, input)
+		streamAgent(client, sessionID, userID, input)
 		fmt.Println()
 	}
 }
@@ -145,7 +133,7 @@ func askForSession(scanner *bufio.Scanner) string {
 	return uuid.New().String()
 }
 
-func streamAgent(client agent.AgentServiceClient, renderer *glamour.TermRenderer, termWidth int, sessionID, userID, query string) {
+func streamAgent(client agent.AgentServiceClient, sessionID, userID, query string) {
 	ctx := context.Background()
 
 	req := &agent.ExecuteRequest{
@@ -162,9 +150,8 @@ func streamAgent(client agent.AgentServiceClient, renderer *glamour.TermRenderer
 
 	fmt.Print(thinkingStyle.Render("Agent → "))
 
-	fullContent := ""
-	currentCol := 10 // Approximate width of "Agent → " prefix
-	visualLines := 1
+	isFirstMessageChunk := true
+
 	for {
 		chunk, err := stream.Recv()
 		if err == io.EOF {
@@ -177,50 +164,26 @@ func streamAgent(client agent.AgentServiceClient, renderer *glamour.TermRenderer
 
 		switch v := chunk.Data.(type) {
 		case *agent.StreamChunk_IsThinking:
-			fmt.Print(dimStyle.Render("."))
-			currentCol++
+			// Only print thinking dots before the first actual message chunk
+			if isFirstMessageChunk {
+				fmt.Print(dimStyle.Render("."))
+			}
 		case *agent.StreamChunk_Message:
-			content := v.Message.GetStringValue()
-			if fullContent == "" {
+			if isFirstMessageChunk {
+				// Clear the thinking dots
 				fmt.Print("\r\033[K")
-				currentCol = 0
+				fmt.Print(thinkingStyle.Render("Agent → "))
+				isFirstMessageChunk = false
 			}
-			fullContent += content
-
-			// Count visual lines including wraps
-			for _, ch := range content {
-				if ch == '\n' {
-					visualLines++
-					currentCol = 0
-				} else {
-					currentCol++
-					if currentCol >= termWidth {
-						visualLines++
-						currentCol = 0
-					}
-				}
-			}
-
-			fmt.Print(content)
+			fmt.Print(v.Message.GetStringValue())
 		case *agent.StreamChunk_Error:
 			fmt.Printf("\n%s %s\n", errorStyle.Render("Agent Error:"), v.Error.Description)
 		}
 	}
 
-	// Phase 2: Erase raw stream and replace with rendered markdown
-	if fullContent != "" {
-		fmt.Printf("\033[%dA\033[J", visualLines)
-
-		rendered, err := renderer.Render(fullContent)
-		if err == nil {
-			fmt.Print(rendered)
-		} else {
-			fmt.Println(fullContent)
-		}
-	} else {
-		fmt.Println()
-	}
+	fmt.Println()
 }
+
 
 func clearScreen() {
 	fmt.Print("\033[H\033[2J")

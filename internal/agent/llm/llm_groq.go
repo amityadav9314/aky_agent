@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aky/aky_agent/internal/domain"
 	"github.com/aky/aky_agent/pkg/httpclient"
 	"github.com/aky/aky_agent/pkg/logger"
 )
@@ -34,7 +35,7 @@ func (g *GroqLLM) Chat(ctx context.Context, messages []Message, tools []Tool) (*
 		Model:               g.model,
 		Messages:            messages,
 		Temperature:         0,
-		MaxCompletionTokens: 500,
+		MaxCompletionTokens: 2048,
 	}
 	if len(tools) > 0 {
 		reqBody.Tools = tools
@@ -44,12 +45,12 @@ func (g *GroqLLM) Chat(ctx context.Context, messages []Message, tools []Tool) (*
 
 	var res ResponseBody
 	_, err := httpclient.GetClient().Do(ctx, &httpclient.RequestOptions{
-		Method:      http.MethodPost,
-		URL:         g.url,
-		Headers:     map[string]string{"Authorization": "Bearer " + g.apiKey},
-		Body:        reqBody,
-		ReadTimeout: 30 * time.Second,
-		LogReqRes:   true,
+		Method:        http.MethodPost,
+		URL:           g.url,
+		Headers:       map[string]string{"Authorization": "Bearer " + g.apiKey},
+		Body:          reqBody,
+		ReadTimeout:   30 * time.Second,
+		LogReqRes:     true,
 		ResponseModel: &res,
 	})
 	if err != nil {
@@ -69,7 +70,7 @@ func (g *GroqLLM) StreamChat(ctx context.Context, messages []Message, tools []To
 		Model:               g.model,
 		Messages:            messages,
 		Temperature:         0,
-		MaxCompletionTokens: 500,
+		MaxCompletionTokens: 2048,
 		Stream:              true,
 	}
 	if len(tools) > 0 {
@@ -106,7 +107,8 @@ func (g *GroqLLM) StreamChat(ctx context.Context, messages []Message, tools []To
 
 			var streamRes StreamResponse
 			if err := json.Unmarshal([]byte(data), &streamRes); err != nil {
-				logger.Error(ctx, "failed to unmarshal stream chunk", "CHUNK", data, err)
+				m := domain.MarshalErrorMetric
+				logger.Error(ctx, "failed to unmarshal stream chunk", m.MetricName(ctx), data, err)
 				continue
 			}
 

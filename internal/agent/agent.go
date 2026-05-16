@@ -113,7 +113,8 @@ func (a *Agent) Stream(ctx context.Context, agentRequest domain.Request) (<-chan
 		for i := 0; i < a.cfg.MaxTries; i++ {
 			stream, err := a.llm.StreamChat(ctx, messages, a.registry.Definitions())
 			if err != nil {
-				logger.Error(ctx, "agent stream: llm call failed", "ERR", nil, err)
+				m := domain.LLMFailedMetric
+				logger.Error(ctx, "agent stream: llm call failed", m.MetricName(ctx), nil, err)
 				return
 			}
 
@@ -160,9 +161,9 @@ func (a *Agent) Stream(ctx context.Context, agentRequest domain.Request) (<-chan
 						for _, tc := range toolCallsMap {
 							assistantMsg.ToolCalls = append(assistantMsg.ToolCalls, tc)
 						}
-						
+
 						messages = append(messages, assistantMsg)
-						
+
 						// Yield "Thinking" signal while tools run
 						select {
 						case <-ctx.Done():

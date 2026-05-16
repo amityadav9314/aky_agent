@@ -13,7 +13,7 @@ func New(app *app.App) *gin.Engine {
 
 	api := router.Group("/api/v1")
 	{
-		registerAgentRoutes(api, app.AgentHandler)
+		registerAgentRoutes(api, app.HTTPAgentHandler)
 	}
 	return router
 }
