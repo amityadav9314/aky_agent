@@ -4,20 +4,21 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/aky/aky_agent/internal/agent"
+	"github.com/aky/aky_agent/internal/domain"
+	"github.com/aky/aky_agent/internal/service"
 	"github.com/gin-gonic/gin"
 )
 
 type AgentHandler struct {
-	agent *agent.Agent
+	agentService service.AgentService
 }
 
-func NewAgentHandler(agent *agent.Agent) *AgentHandler {
-	return &AgentHandler{agent: agent}
+func NewAgentHandler(agentService service.AgentService) *AgentHandler {
+	return &AgentHandler{agentService: agentService}
 }
 
 func (h *AgentHandler) Query(c *gin.Context) {
-	var req agent.Request
+	var req domain.Request
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -26,7 +27,8 @@ func (h *AgentHandler) Query(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": errors.New("SessionId is required").Error()})
 		return
 	}
-	out, err := h.agent.Run(c.Request.Context(), req)
+	ctx := domain.ContextWithApiName(c.Request.Context(), domain.AgentQueryApi)
+	out, err := h.agentService.Execute(ctx, req)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

@@ -9,9 +9,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/aky/aky_agent/internal/api/http/router"
 	"github.com/aky/aky_agent/internal/app"
 	"github.com/aky/aky_agent/internal/config"
-	"github.com/aky/aky_agent/internal/http/router"
 	"github.com/joho/godotenv"
 )
 

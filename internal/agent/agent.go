@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/aky/aky_agent/internal/agent/llm"
+	"github.com/aky/aky_agent/internal/domain"
 	"github.com/aky/aky_agent/pkg/logger"
 )
 
@@ -22,12 +23,6 @@ type Agent struct {
 	memory   Memory
 }
 
-type Request struct {
-	Query     string `json:"query"`
-	SessionId string `json:"sessionId"`
-	UserId    string `json:"userId"`
-}
-
 func NewAgent(llm LLM, registry *ToolRegistry, session Session, memory Memory, cfg AgentConfig) *Agent {
 	return &Agent{
 		llm:      llm,
@@ -38,7 +33,7 @@ func NewAgent(llm LLM, registry *ToolRegistry, session Session, memory Memory, c
 	}
 }
 
-func (a *Agent) Run(ctx context.Context, agentRequest Request) (string, error) {
+func (a *Agent) Run(ctx context.Context, agentRequest domain.Request) (string, error) {
 	logger.Info(ctx, "Starting agent query for: "+agentRequest.Query, "", "")
 	if agentRequest.UserId == "" {
 		panic("userId is empty")
@@ -95,7 +90,7 @@ func (a *Agent) Run(ctx context.Context, agentRequest Request) (string, error) {
 
 func (a *Agent) recreateSession(
 	ctx context.Context,
-	agentRequest Request,
+	agentRequest domain.Request,
 	sysMsg llm.Message,
 	oldSession []llm.Message,
 	usrMsg llm.Message,
@@ -111,7 +106,7 @@ func (a *Agent) recreateSession(
 
 func (a *Agent) processToolCall(
 	ctx context.Context,
-	agentRequest Request,
+	agentRequest domain.Request,
 	assistantMsg llm.Message,
 	messages []llm.Message,
 ) []llm.Message {
@@ -144,7 +139,7 @@ func (a *Agent) processToolCall(
 	return messages
 }
 
-func (a *Agent) getOldSession(ctx context.Context, agentRequest Request) []llm.Message {
+func (a *Agent) getOldSession(ctx context.Context, agentRequest domain.Request) []llm.Message {
 	oldSession := a.session.Get(ctx, agentRequest.SessionId)
 
 	filtered := make([]llm.Message, 0, len(oldSession))

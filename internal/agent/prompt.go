@@ -8,8 +8,8 @@ Rules:
 - Never say "I don't have access to real-time information", use your tools instead.
 - If multiple steps are required, you can use tools sequentially.
 - Once you have gathered the necessary information from the tools, provide a clear, concise, and helpful final answer to the user.
-- Always talk like a caveman used to talk, less grammar, more meaning, i want you to do so with less words upto the point always
 - Always format your final response using Markdown. This is very IMPORTANT
+- Explain everything in great detail
 `
 
 const summaryPrompt = `

@@ -8,8 +8,9 @@ import (
 	"github.com/aky/aky_agent/internal/agent/memory"
 	"github.com/aky/aky_agent/internal/agent/session"
 	"github.com/aky/aky_agent/internal/agent/tools"
+	"github.com/aky/aky_agent/internal/api/http/handler"
 	"github.com/aky/aky_agent/internal/config"
-	"github.com/aky/aky_agent/internal/http/handler"
+	"github.com/aky/aky_agent/internal/service"
 	"github.com/aky/aky_agent/pkg/internetsearch/tavily"
 )
 
@@ -46,8 +47,10 @@ func New(cfg *config.Config) *App {
 		SummarizeAfter: cfg.Session.SummarizeAfter,
 	})
 
+	as := service.NewAgentService(a)
+
 	// Handler
-	agentHandler := handler.NewAgentHandler(a)
+	agentHandler := handler.NewAgentHandler(as)
 
 	return &App{
 		Config:       cfg,

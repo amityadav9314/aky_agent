@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aky/aky_agent/internal/domain"
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/google/uuid"
@@ -43,15 +44,9 @@ var (
 	spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 )
 
-type apiRequest struct {
-	Query     string `json:"query"`
-	SessionId string `json:"sessionId"`
-	UserId    string `json:"userId"`
-}
-
-type apiResponse struct {
-	Response string `json:"response"`
-	Error    string `json:"error"`
+type restResponse struct {
+	Response domain.Response `json:"response"`
+	Error    string          `json:"error"`
 }
 
 func main() {
@@ -165,7 +160,7 @@ func queryAgent(baseURL, sessionID, userID, query string) (string, error) {
 	done := make(chan struct{})
 	go showSpinner(done)
 
-	reqBody := apiRequest{
+	reqBody := domain.Request{
 		Query:     query,
 		SessionId: sessionID,
 		UserId:    userID,
@@ -195,16 +190,20 @@ func queryAgent(baseURL, sessionID, userID, query string) (string, error) {
 		return "", err
 	}
 
-	var apiResp apiResponse
+	var apiResp restResponse
 	if err := json.Unmarshal(respBody, &apiResp); err != nil {
 		return "", fmt.Errorf("invalid response: %s", string(respBody))
 	}
 
 	if apiResp.Error != "" {
-		return "", fmt.Errorf("agent error: %s", apiResp.Error)
+		return "", fmt.Errorf("server error: %s", apiResp.Error)
 	}
 
-	return apiResp.Response, nil
+	if len(apiResp.Response.Errors) > 0 {
+		return "", fmt.Errorf("agent error: %s", apiResp.Response.Errors[0].Description)
+	}
+
+	return fmt.Sprintf("%v", apiResp.Response.Data), nil
 }
 
 func showSpinner(done chan struct{}) {
