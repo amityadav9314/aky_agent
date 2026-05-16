@@ -19,6 +19,7 @@ import (
 
 type HttpClient interface {
 	Do(ctx context.Context, opts *RequestOptions) (*Response, error)
+	DoStream(ctx context.Context, opts *RequestOptions) (io.ReadCloser, http.Header, error)
 }
 
 // ---------------------------------------------------------------------------
@@ -107,29 +108,9 @@ func newHttpClient() *httpClientImpl {
 }
 
 func (h *httpClientImpl) Do(ctx context.Context, opts *RequestOptions) (*Response, error) {
-	h.client.Timeout = opts.ConnectTimeout + opts.ReadTimeout
-
-	var bodyBytes []byte
-	if opts.Body != nil {
-		var err error
-		bodyBytes, err = json.Marshal(opts.Body)
-		if err != nil {
-			return nil, &RequestError{Method: opts.Method, URL: opts.URL, Err: err}
-		}
-	}
-
-	req, err := http.NewRequestWithContext(ctx, opts.Method, opts.URL, bytes.NewBuffer(bodyBytes))
+	req, _, err := h.prepareRequest(ctx, opts)
 	if err != nil {
-		return nil, &RequestError{Method: opts.Method, URL: opts.URL, Err: err}
-	}
-
-	req.Header.Set("Content-Type", "application/json")
-	for k, v := range opts.Headers {
-		req.Header.Set(k, v)
-	}
-
-	if opts.LogReqRes {
-		logger.Info(ctx, fmt.Sprintf("--> %s %s", opts.Method, opts.URL), bodyBytes, nil)
+		return nil, err
 	}
 
 	start := time.Now()
@@ -176,6 +157,61 @@ func (h *httpClientImpl) Do(ctx context.Context, opts *RequestOptions) (*Respons
 	}
 
 	return result, nil
+}
+
+func (h *httpClientImpl) DoStream(ctx context.Context, opts *RequestOptions) (io.ReadCloser, http.Header, error) {
+	req, _, err := h.prepareRequest(ctx, opts)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	resp, err := h.client.Do(req)
+	if err != nil {
+		if isTimeout(err) {
+			return nil, nil, &TimeoutError{Method: opts.Method, URL: opts.URL, Err: err}
+		}
+		return nil, nil, &RequestError{Method: opts.Method, URL: opts.URL, Err: err}
+	}
+
+	if resp.StatusCode >= 400 {
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		return nil, nil, &StatusError{
+			Method:     opts.Method,
+			URL:        opts.URL,
+			StatusCode: resp.StatusCode,
+			Body:       string(body),
+		}
+	}
+
+	return resp.Body, resp.Header, nil
+}
+
+func (h *httpClientImpl) prepareRequest(ctx context.Context, opts *RequestOptions) (*http.Request, []byte, error) {
+	var bodyBytes []byte
+	if opts.Body != nil {
+		var err error
+		bodyBytes, err = json.Marshal(opts.Body)
+		if err != nil {
+			return nil, nil, &RequestError{Method: opts.Method, URL: opts.URL, Err: err}
+		}
+	}
+
+	req, err := http.NewRequestWithContext(ctx, opts.Method, opts.URL, bytes.NewBuffer(bodyBytes))
+	if err != nil {
+		return nil, nil, &RequestError{Method: opts.Method, URL: opts.URL, Err: err}
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+	for k, v := range opts.Headers {
+		req.Header.Set(k, v)
+	}
+
+	if opts.LogReqRes {
+		logger.Info(ctx, fmt.Sprintf("--> %s %s", opts.Method, opts.URL), bodyBytes, nil)
+	}
+
+	return req, bodyBytes, nil
 }
 
 func isTimeout(err error) bool {

@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/aky/aky_agent/internal/agent/llm"
@@ -22,11 +23,21 @@ func (t *InternetSearchTool) Name() string {
 }
 
 func (t *InternetSearchTool) Run(ctx context.Context, input string) (string, error) {
+	// The LLM sends input as JSON like: {"query":"who killed rasputin"}
+	// We need to extract the actual query string from it.
+	var args struct {
+		Query string `json:"query"`
+	}
+	if err := json.Unmarshal([]byte(input), &args); err != nil {
+		// Fallback: treat the raw input as the query itself
+		args.Query = input
+	}
+
 	req := &tavily.SearchRequest{
-		Query:          input,
-		TopicVal:       utils.Ptr(tavily.TopicFinance),
+		Query:          args.Query,
+		TopicVal:       utils.Ptr(tavily.TopicGeneral),
 		SearchDepthVal: utils.Ptr(tavily.SearchDepthBasic),
-		MaxResults:     utils.Ptr(10),
+		MaxResults:     utils.Ptr(5),
 	}
 
 	res, err := t.tavily.Search(ctx, req)

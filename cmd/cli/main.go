@@ -2,20 +2,19 @@ package main
 
 import (
 	"bufio"
-	"bytes"
-	"encoding/json"
+	"context"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"strings"
-	"time"
 
-	"github.com/aky/aky_agent/internal/domain"
+	"github.com/aky/aky_agent/gen/agent"
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/google/uuid"
 	"golang.org/x/term"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 var (
@@ -41,22 +40,29 @@ var (
 	dimStyle = lipgloss.NewStyle().
 		Foreground(lipgloss.Color("#6272A4"))
 
-	spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+	thinkingStyle = lipgloss.NewStyle().
+		Foreground(lipgloss.Color("#FFB86C")).
+		Italic(true)
 )
 
-type restResponse struct {
-	Response domain.Response `json:"response"`
-	Error    string          `json:"error"`
-}
-
 func main() {
-	baseURL := os.Getenv("AGENT_URL")
-	if baseURL == "" {
-		baseURL = "http://localhost:8080"
+	grpcAddr := os.Getenv("AGENT_GRPC_URL")
+	if grpcAddr == "" {
+		grpcAddr = "localhost:8081"
 	}
 
+	// 1. Setup gRPC Connection
+	conn, err := grpc.NewClient(grpcAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		fmt.Printf(errorStyle.Render("Failed to connect to gRPC server: %v\n"), err)
+		os.Exit(1)
+	}
+	defer conn.Close()
+
+	client := agent.NewAgentServiceClient(conn)
+
 	clearScreen()
-	fmt.Println(titleStyle.Render("  AKY Agent CLI  "))
+	fmt.Println(titleStyle.Render("  AKY Agent CLI (gRPC Mode)  "))
 	fmt.Println()
 
 	scanner := bufio.NewScanner(os.Stdin)
@@ -73,7 +79,7 @@ func main() {
 	fmt.Println()
 	fmt.Println(sessionStyle.Render("User:    " + userID))
 	fmt.Println(sessionStyle.Render("Session: " + sessionID))
-	fmt.Println(dimStyle.Render("Type your message and press Enter. Type /quit to exit, /new for new session, /clear to clear screen."))
+	fmt.Println(dimStyle.Render("Type your message and press Enter. Type /quit to exit, /new for new session."))
 	fmt.Println()
 
 	width, _, _ := term.GetSize(int(os.Stdout.Fd()))
@@ -105,27 +111,10 @@ func main() {
 			fmt.Println(sessionStyle.Render("\nNew session: " + sessionID))
 			fmt.Println()
 			continue
-		case "/clear":
-			clearScreen()
-			fmt.Println(titleStyle.Render("  AKY Agent CLI  "))
-			fmt.Println(sessionStyle.Render("Session: " + sessionID))
-			fmt.Println()
-			continue
 		}
 
-		response, err := queryAgent(baseURL, sessionID, userID, input)
-		if err != nil {
-			fmt.Println(errorStyle.Render("Error: " + err.Error()))
-			fmt.Println()
-			continue
-		}
-
-		rendered, err := renderer.Render(response)
-		if err != nil {
-			fmt.Println(response)
-		} else {
-			fmt.Print(rendered)
-		}
+		// 2. Execute Streaming Query
+		streamAgent(client, renderer, width, sessionID, userID, input)
 		fmt.Println()
 	}
 }
@@ -156,67 +145,80 @@ func askForSession(scanner *bufio.Scanner) string {
 	return uuid.New().String()
 }
 
-func queryAgent(baseURL, sessionID, userID, query string) (string, error) {
-	done := make(chan struct{})
-	go showSpinner(done)
+func streamAgent(client agent.AgentServiceClient, renderer *glamour.TermRenderer, termWidth int, sessionID, userID, query string) {
+	ctx := context.Background()
 
-	reqBody := domain.Request{
+	req := &agent.ExecuteRequest{
 		Query:     query,
 		SessionId: sessionID,
 		UserId:    userID,
 	}
 
-	body, err := json.Marshal(reqBody)
+	stream, err := client.Stream(ctx, req)
 	if err != nil {
-		close(done)
-		return "", err
+		fmt.Println(errorStyle.Render("Error starting stream: " + err.Error()))
+		return
 	}
 
-	resp, err := http.Post(
-		baseURL+"/api/v1/agent-query",
-		"application/json",
-		bytes.NewReader(body),
-	)
-	close(done)
-	fmt.Print("\r\033[K")
+	fmt.Print(thinkingStyle.Render("Agent → "))
 
-	if err != nil {
-		return "", fmt.Errorf("could not reach server at %s: %w", baseURL, err)
-	}
-	defer resp.Body.Close()
-
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", err
-	}
-
-	var apiResp restResponse
-	if err := json.Unmarshal(respBody, &apiResp); err != nil {
-		return "", fmt.Errorf("invalid response: %s", string(respBody))
-	}
-
-	if apiResp.Error != "" {
-		return "", fmt.Errorf("server error: %s", apiResp.Error)
-	}
-
-	if len(apiResp.Response.Errors) > 0 {
-		return "", fmt.Errorf("agent error: %s", apiResp.Response.Errors[0].Description)
-	}
-
-	return fmt.Sprintf("%v", apiResp.Response.Data), nil
-}
-
-func showSpinner(done chan struct{}) {
-	i := 0
+	fullContent := ""
+	currentCol := 10 // Approximate width of "Agent → " prefix
+	visualLines := 1
 	for {
-		select {
-		case <-done:
-			return
-		default:
-			fmt.Printf("\r%s %s", spinnerFrames[i%len(spinnerFrames)], dimStyle.Render("Thinking..."))
-			i++
-			time.Sleep(80 * time.Millisecond)
+		chunk, err := stream.Recv()
+		if err == io.EOF {
+			break
 		}
+		if err != nil {
+			fmt.Println(errorStyle.Render("\nStream error: " + err.Error()))
+			return
+		}
+
+		switch v := chunk.Data.(type) {
+		case *agent.StreamChunk_IsThinking:
+			fmt.Print(dimStyle.Render("."))
+			currentCol++
+		case *agent.StreamChunk_Message:
+			content := v.Message.GetStringValue()
+			if fullContent == "" {
+				fmt.Print("\r\033[K")
+				currentCol = 0
+			}
+			fullContent += content
+
+			// Count visual lines including wraps
+			for _, ch := range content {
+				if ch == '\n' {
+					visualLines++
+					currentCol = 0
+				} else {
+					currentCol++
+					if currentCol >= termWidth {
+						visualLines++
+						currentCol = 0
+					}
+				}
+			}
+
+			fmt.Print(content)
+		case *agent.StreamChunk_Error:
+			fmt.Printf("\n%s %s\n", errorStyle.Render("Agent Error:"), v.Error.Description)
+		}
+	}
+
+	// Phase 2: Erase raw stream and replace with rendered markdown
+	if fullContent != "" {
+		fmt.Printf("\033[%dA\033[J", visualLines)
+
+		rendered, err := renderer.Render(fullContent)
+		if err == nil {
+			fmt.Print(rendered)
+		} else {
+			fmt.Println(fullContent)
+		}
+	} else {
+		fmt.Println()
 	}
 }
 

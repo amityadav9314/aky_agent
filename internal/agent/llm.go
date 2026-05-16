@@ -8,4 +8,5 @@ import (
 
 type LLM interface {
 	Chat(ctx context.Context, messages []llm.Message, tools []llm.Tool) (*llm.ResponseBody, error)
+	StreamChat(ctx context.Context, messages []llm.Message, tools []llm.Tool) (<-chan *llm.StreamResponse, error)
 }

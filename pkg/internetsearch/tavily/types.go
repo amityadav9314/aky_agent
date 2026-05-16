@@ -58,7 +58,7 @@ type SearchResponse struct {
 
 func (r *SearchRequest) Normalize() {
 	if r.TopicVal == nil {
-		v := TopicFinance
+		v := TopicGeneral
 		r.TopicVal = &v
 	}
 	if r.SearchDepthVal == nil {
@@ -66,13 +66,10 @@ func (r *SearchRequest) Normalize() {
 		r.SearchDepthVal = &v
 	}
 	if r.MaxResults == nil {
-		v := 10
+		v := 5
 		r.MaxResults = &v
 	}
-	if r.TimeRange == nil {
-		v := "day"
-		r.TimeRange = &v
-	}
+	// Don't default time_range — let Tavily search across all time
 	if r.IncludeUsage == nil {
 		v := true
 		r.IncludeUsage = &v

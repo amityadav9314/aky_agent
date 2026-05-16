@@ -32,7 +32,7 @@ func (a *agentService) Execute(ctx context.Context, request domain.Request) (dom
 }
 
 func (a *agentService) Stream(ctx context.Context, request domain.Request) (<-chan domain.StreamChunk, error) {
-	return nil, nil
+	return a.agent.Stream(ctx, request)
 }
 
 func NewAgentService(agent *agent.Agent) AgentService {

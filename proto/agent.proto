@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package agent;
+
+// 1. Import the Struct definitions for "any" type support
+import "google/protobuf/struct.proto";
+
+option go_package = "github.com/aky/aky_agent/gen/agent";
+
+service AgentService {
+  rpc Execute(ExecuteRequest) returns (ExecuteResponse);
+  rpc Stream(ExecuteRequest) returns (stream StreamChunk);
+}
+
+message ExecuteRequest {
+  string query = 1;
+  string session_id = 2;
+  string user_id = 3;
+}
+
+message ExecuteResponse {
+  string session_id = 1;
+  // 2. Use google.protobuf.Value for "any" data
+  google.protobuf.Value data = 2;
+  repeated Error errors = 3;
+}
+
+message StreamChunk {
+  string session_id = 1;
+  oneof data {
+    string start = 2;
+    google.protobuf.Value message = 3;
+    string end = 4;
+    Error error = 5;
+    bool is_thinking = 6;
+  }
+}
+
+message Error {
+  int32 http_status = 1;   // Maps to HttpStatus int
+  string error_code = 2;   // Maps to ErrorCode string
+  string description = 3;  // Maps to Description string
+  string origin = 4;       // Maps to Origin string
+}

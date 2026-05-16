@@ -48,3 +48,10 @@ type ResponseBody struct {
 		FinishReason string  `json:"finish_reason,omitempty"`
 	} `json:"choices"`
 }
+
+type StreamResponse struct {
+	Choices []struct {
+		Delta        Message `json:"delta"`
+		FinishReason string  `json:"finish_reason,omitempty"`
+	} `json:"choices"`
+}

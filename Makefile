@@ -1,6 +1,17 @@
-.PHONY: build run cli test lint
+.PHONY: build run cli test lint proto
 
-build:
+proto:
+	@echo "Generating gRPC code..."
+	mkdir -p gen/agent
+	protoc --proto_path=proto \
+	       --go_out=gen/agent --go_opt=paths=source_relative \
+	       --go-grpc_out=gen/agent --go-grpc_opt=paths=source_relative \
+	       agent.proto
+
+build: proto
+	@echo "Tidying dependencies..."
+	go mod tidy
+	@echo "Building binaries..."
 	go build ./...
 
 run:
@@ -14,3 +25,4 @@ test:
 
 lint:
 	golangci-lint run ./...
+

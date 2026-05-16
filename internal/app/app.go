@@ -9,6 +9,7 @@ import (
 	"github.com/aky/aky_agent/internal/agent/session"
 	"github.com/aky/aky_agent/internal/agent/tools"
 	"github.com/aky/aky_agent/internal/api/http/handler"
+	grpcHandler "github.com/aky/aky_agent/internal/api/grpc/handler"
 	"github.com/aky/aky_agent/internal/config"
 	"github.com/aky/aky_agent/internal/service"
 	"github.com/aky/aky_agent/pkg/internetsearch/tavily"
@@ -17,6 +18,7 @@ import (
 type App struct {
 	Config       *config.Config
 	AgentHandler *handler.AgentHandler
+	GRPCHandler  *grpcHandler.AgentHandler
 }
 
 func New(cfg *config.Config) *App {
@@ -49,12 +51,14 @@ func New(cfg *config.Config) *App {
 
 	as := service.NewAgentService(a)
 
-	// Handler
+	// Handlers
 	agentHandler := handler.NewAgentHandler(as)
+	agentGRPCHandler := grpcHandler.NewAgentHandler(as)
 
 	return &App{
 		Config:       cfg,
 		AgentHandler: agentHandler,
+		GRPCHandler:  agentGRPCHandler,
 	}
 }
 

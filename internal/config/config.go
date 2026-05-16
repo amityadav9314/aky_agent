@@ -20,6 +20,7 @@ const (
 	MemoryDir        EnvKey = "MEMORY_DIR"
 	SummarizeAfter   EnvKey = "SUMMARIZE_AFTER_TURN"
 	FileLockStrategy EnvKey = "LOCK_STRATEGY"
+	GRPCPort         EnvKey = "GRPC_PORT"
 )
 
 type Config struct {
@@ -31,7 +32,8 @@ type Config struct {
 }
 
 type ServerConfig struct {
-	Port string
+	Port     string
+	GRPCPort string
 }
 
 type LLMConfig struct {
@@ -67,7 +69,8 @@ type SessionConfig struct {
 func Load() (*Config, error) {
 	cfg := &Config{
 		Server: ServerConfig{
-			Port: envOrDefault(ServerPort, "8080"),
+			Port:     envOrDefault(ServerPort, "8080"),
+			GRPCPort: envOrDefault(GRPCPort, "8081"),
 		},
 		LLM: LLMConfig{
 			Active:   envOrDefault(LLMActive, "gemma"),

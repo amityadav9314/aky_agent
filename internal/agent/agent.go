@@ -88,6 +88,114 @@ func (a *Agent) Run(ctx context.Context, agentRequest domain.Request) (string, e
 	return "I was unable to complete the request after several attempts.", nil
 }
 
+func (a *Agent) Stream(ctx context.Context, agentRequest domain.Request) (<-chan domain.StreamChunk, error) {
+	if agentRequest.UserId == "" {
+		return nil, errors.New("userId is required")
+	}
+
+	ch := make(chan domain.StreamChunk)
+
+	go func() {
+		defer close(ch)
+
+		ctx = ContextWithUserID(ctx, agentRequest.UserId)
+		oldSession := a.getOldSession(ctx, agentRequest)
+
+		sysMsg := llm.Message{Role: "system", Content: SystemPrompt}
+		usrMsg := llm.Message{Role: "user", Content: agentRequest.Query}
+
+		a.recreateSession(ctx, agentRequest, sysMsg, oldSession, usrMsg)
+
+		messages := []llm.Message{sysMsg}
+		messages = append(messages, oldSession...)
+		messages = append(messages, usrMsg)
+
+		for i := 0; i < a.cfg.MaxTries; i++ {
+			stream, err := a.llm.StreamChat(ctx, messages, a.registry.Definitions())
+			if err != nil {
+				logger.Error(ctx, "agent stream: llm call failed", "ERR", nil, err)
+				return
+			}
+
+			var assistantMsg llm.Message
+			assistantMsg.Role = "assistant"
+			var toolCallsMap = make(map[int]llm.ToolCall)
+
+			for chunk := range stream {
+				if len(chunk.Choices) == 0 {
+					continue
+				}
+				choice := chunk.Choices[0]
+				delta := choice.Delta
+
+				// 1. Handle Content
+				if delta.Content != "" {
+					assistantMsg.Content += delta.Content
+					select {
+					case <-ctx.Done():
+						return
+					case ch <- domain.StreamChunk{SessionId: agentRequest.SessionId, Data: delta.Content}:
+					}
+				}
+
+				// 2. Aggregate Tool Calls
+				if len(delta.ToolCalls) > 0 {
+					for _, tc := range delta.ToolCalls {
+						// Streamed tool calls often come in parts
+						// We don't yield them to user, but we track them
+						existing, ok := toolCallsMap[0] // Simplified: assuming one tool call or index-based tracking
+						if !ok {
+							existing = tc
+						} else {
+							existing.Function.Arguments += tc.Function.Arguments
+						}
+						toolCallsMap[0] = existing
+					}
+				}
+
+				if choice.FinishReason != "" {
+					// We reached the end of this LLM turn
+					if choice.FinishReason == "tool_calls" {
+						// Finalize aggregated tool calls
+						for _, tc := range toolCallsMap {
+							assistantMsg.ToolCalls = append(assistantMsg.ToolCalls, tc)
+						}
+						
+						messages = append(messages, assistantMsg)
+						
+						// Yield "Thinking" signal while tools run
+						select {
+						case <-ctx.Done():
+							return
+						case ch <- domain.StreamChunk{SessionId: agentRequest.SessionId, IsThinking: true}:
+						}
+
+						messages = a.processToolCall(ctx, agentRequest, assistantMsg, messages)
+						// Breaking inner loop to start new StreamChat with tool results
+						goto NextTurn
+					}
+
+					if choice.FinishReason == "stop" {
+						messages = append(messages, assistantMsg)
+						a.session.Set(ctx, agentRequest.SessionId, messages)
+						return
+					}
+				}
+			}
+
+			// If we exit the stream without a finish reason, something is wrong
+			messages = append(messages, assistantMsg)
+			a.session.Set(ctx, agentRequest.SessionId, messages)
+			return
+
+		NextTurn:
+			continue
+		}
+	}()
+
+	return ch, nil
+}
+
 func (a *Agent) recreateSession(
 	ctx context.Context,
 	agentRequest domain.Request,
