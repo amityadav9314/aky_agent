@@ -10,10 +10,12 @@ import (
 
 	"github.com/aky/aky_agent/gen/agent"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/term"
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
+import "charm.land/glamour/v2"
 
 var (
 	titleStyle = lipgloss.NewStyle().
@@ -150,41 +152,129 @@ func streamAgent(client agent.AgentServiceClient, sessionID, userID, query strin
 
 	fmt.Print(thinkingStyle.Render("Agent → "))
 
-	isFirstMessageChunk := true
-
-	for {
-		chunk, err := stream.Recv()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			fmt.Println(errorStyle.Render("\nStream error: " + err.Error()))
-			return
-		}
-
-		switch v := chunk.Data.(type) {
-		case *agent.StreamChunk_IsThinking:
-			// Only print thinking dots before the first actual message chunk
-			if isFirstMessageChunk {
-				fmt.Print(dimStyle.Render("."))
-			}
-		case *agent.StreamChunk_Message:
-			if isFirstMessageChunk {
-				// Clear the thinking dots
-				fmt.Print("\r\033[K")
-				fmt.Print(thinkingStyle.Render("Agent → "))
-				isFirstMessageChunk = false
-			}
-			fmt.Print(v.Message.GetStringValue())
-		case *agent.StreamChunk_Error:
-			fmt.Printf("\n%s %s\n", errorStyle.Render("Agent Error:"), v.Error.Description)
-		}
+	if paintScreen(stream) {
+		return
 	}
 
 	fmt.Println()
 }
 
+func paintScreen(stream grpc.ServerStreamingClient[agent.StreamChunk]) bool {
+	isFirstMessageChunk := true
+
+	var fullMarkdown strings.Builder
+
+	for {
+		chunk, err := stream.Recv()
+
+		if err == io.EOF {
+			break
+		}
+
+		if err != nil {
+			fmt.Println(errorStyle.Render("\nStream error: " + err.Error()))
+			return true
+		}
+
+		switch v := chunk.Data.(type) {
+
+		case *agent.StreamChunk_IsThinking:
+
+			if isFirstMessageChunk {
+				fmt.Print(dimStyle.Render("."))
+			}
+
+		case *agent.StreamChunk_Message:
+
+			if isFirstMessageChunk {
+				fmt.Print("\r\033[K")
+				fmt.Print(thinkingStyle.Render("Agent → "))
+				fmt.Print("\n\n")
+
+				isFirstMessageChunk = false
+			}
+
+			agentMsg := v.Message.GetStringValue()
+
+			// stream raw text
+			fmt.Print(agentMsg)
+
+			// store full markdown
+			fullMarkdown.WriteString(agentMsg)
+
+		case *agent.StreamChunk_Error:
+
+			fmt.Printf(
+				"\n%s %s\n",
+				errorStyle.Render("Agent Error:"),
+				v.Error.Description,
+			)
+		}
+	}
+
+	// final pretty markdown render
+	fmt.Print("\n\n")
+
+	width := getTerminalWidth()
+
+	renderer, err := glamour.NewTermRenderer(
+		glamour.WithStandardStyle("dark"),
+		glamour.WithWordWrap(width-4),
+	)
+	out, err := renderer.Render(fullMarkdown.String())
+	if err == nil {
+		fmt.Print(out)
+	}
+
+	fmt.Println()
+
+	return false
+}
+
+//func paintScreen(stream grpc.ServerStreamingClient[agent.StreamChunk]) bool {
+//	isFirstMessageChunk := true
+//
+//	for {
+//		chunk, err := stream.Recv()
+//		if err == io.EOF {
+//			break
+//		}
+//		if err != nil {
+//			fmt.Println(errorStyle.Render("\nStream error: " + err.Error()))
+//			return true
+//		}
+//
+//		switch v := chunk.Data.(type) {
+//		case *agent.StreamChunk_IsThinking:
+//			// Only print thinking dots before the first actual message chunk
+//			if isFirstMessageChunk {
+//				fmt.Print(dimStyle.Render("."))
+//			}
+//		case *agent.StreamChunk_Message:
+//			if isFirstMessageChunk {
+//				// Clear the thinking dots
+//				fmt.Print("\r\033[K")
+//				fmt.Print(thinkingStyle.Render("Agent → "))
+//				isFirstMessageChunk = false
+//			}
+//			agentMsg := v.Message.GetStringValue()
+//			out, _ := glamour.Render(agentMsg, "dark")
+//			fmt.Print(out)
+//		case *agent.StreamChunk_Error:
+//			fmt.Printf("\n%s %s\n", errorStyle.Render("Agent Error:"), v.Error.Description)
+//		}
+//	}
+//	return false
+//}
 
 func clearScreen() {
 	fmt.Print("\033[H\033[2J")
+}
+
+func getTerminalWidth() int {
+	width, _, err := term.GetSize(os.Stdout.Fd())
+	if err != nil {
+		width = 120
+	}
+	return width
 }
