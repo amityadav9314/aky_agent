@@ -101,7 +101,13 @@ func (a *Agent) Stream(ctx context.Context, agentRequest domain.Request) (<-chan
 		ctx = ContextWithUserID(ctx, agentRequest.UserId)
 		oldSession := a.getOldSession(ctx, agentRequest)
 
-		sysMsg := llm.Message{Role: "system", Content: SystemPrompt}
+		var sysPrompt string = SystemPrompt
+		memory, err := a.memory.Get(agentRequest.UserId)
+		if err == nil && memory != "" {
+			sysPrompt = SystemPrompt + "\n" + "User Memory: " + memory
+		}
+
+		sysMsg := llm.Message{Role: "system", Content: sysPrompt}
 		usrMsg := llm.Message{Role: "user", Content: agentRequest.Query}
 
 		a.recreateSession(ctx, agentRequest, sysMsg, oldSession, usrMsg)
