@@ -67,11 +67,12 @@ func (g *GemmaLLM) Chat(ctx context.Context, messages []Message, tools []Tool) (
 
 func (g *GemmaLLM) StreamChat(ctx context.Context, messages []Message, tools []Tool) (<-chan *StreamResponse, error) {
 	reqBody := RequestBody{
-		Model:       g.model,
-		Messages:    messages,
-		Temperature: 0,
-		MaxTokens:   10000,
-		Stream:      true,
+		Model:         g.model,
+		Messages:      messages,
+		Temperature:   0,
+		MaxTokens:     10000,
+		Stream:        true,
+		StreamOptions: StreamOptions{IncludeUsage: true},
 	}
 	if len(tools) > 0 {
 		reqBody.Tools = tools

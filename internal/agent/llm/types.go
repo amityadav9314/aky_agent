@@ -1,15 +1,20 @@
 package llm
 
 type RequestBody struct {
-	Model               string    `json:"model"`
-	Messages            []Message `json:"messages"`
-	Temperature         float64   `json:"temperature,omitempty"`
-	TopP                float64   `json:"topP,omitempty"`
-	Stream              bool      `json:"stream,omitempty"`
-	MaxTokens           int       `json:"max_tokens,omitempty"`
-	MaxCompletionTokens int       `json:"max_completion_tokens,omitempty"`
-	Tools               []Tool    `json:"tools,omitempty"`
-	ToolChoice          any       `json:"tool_choice,omitempty"`
+	Model               string        `json:"model"`
+	Messages            []Message     `json:"messages"`
+	Temperature         float64       `json:"temperature,omitempty"`
+	TopP                float64       `json:"topP,omitempty"`
+	Stream              bool          `json:"stream,omitempty"`
+	MaxTokens           int           `json:"max_tokens,omitempty"`
+	MaxCompletionTokens int           `json:"max_completion_tokens,omitempty"`
+	Tools               []Tool        `json:"tools,omitempty"`
+	ToolChoice          any           `json:"tool_choice,omitempty"`
+	StreamOptions       StreamOptions `json:"stream_options,omitempty"`
+}
+
+type StreamOptions struct {
+	IncludeUsage bool `json:"include_usage,omitempty"`
 }
 
 type Message struct {
@@ -50,6 +55,12 @@ type ResponseBody struct {
 }
 
 type StreamResponse struct {
+	Usage struct {
+		PromptTokens     int `json:"prompt_tokens"`
+		CompletionTokens int `json:"completion_tokens"`
+		TotalToken       int `json:"total_token"`
+	} `json:"usage"`
+
 	Choices []struct {
 		Delta        Message `json:"delta"`
 		FinishReason string  `json:"finish_reason,omitempty"`
