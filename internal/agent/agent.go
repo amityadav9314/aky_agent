@@ -127,8 +127,20 @@ func (a *Agent) Stream(ctx context.Context, agentRequest domain.Request) (<-chan
 			var assistantMsg llm.Message
 			assistantMsg.Role = "assistant"
 			var toolCallsMap = make(map[int]llm.ToolCall)
+			var lastUsage *domain.TokenUsage
+			var stopped bool
+			var needToolTurn bool
 
 			for chunk := range stream {
+				// Track token usage (sent on the final SSE chunk by the LLM)
+				if chunk.Usage.TotalTokens > 0 {
+					lastUsage = &domain.TokenUsage{
+						PromptTokens:     chunk.Usage.PromptTokens,
+						CompletionTokens: chunk.Usage.CompletionTokens,
+						TotalTokens:      chunk.Usage.TotalTokens,
+					}
+				}
+
 				if len(chunk.Choices) == 0 {
 					continue
 				}
@@ -178,16 +190,33 @@ func (a *Agent) Stream(ctx context.Context, agentRequest domain.Request) (<-chan
 						}
 
 						messages = a.processToolCall(ctx, agentRequest, assistantMsg, messages)
-						// Breaking inner loop to start new StreamChat with tool results
-						goto NextTurn
+						needToolTurn = true
+						break // break inner for-range to start next turn
 					}
 
 					if choice.FinishReason == "stop" {
 						messages = append(messages, assistantMsg)
 						a.session.Set(ctx, agentRequest.SessionId, messages)
-						return
+						stopped = true
+						// Don't return yet — the usage chunk arrives after "stop"
 					}
 				}
+			}
+
+			// Stream drained — send usage if we captured it
+			if stopped {
+				if lastUsage != nil {
+					select {
+					case <-ctx.Done():
+						return
+					case ch <- domain.StreamChunk{SessionId: agentRequest.SessionId, Usage: lastUsage}:
+					}
+				}
+				return
+			}
+
+			if needToolTurn {
+				goto NextTurn
 			}
 
 			// If we exit the stream without a finish reason, something is wrong

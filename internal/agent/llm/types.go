@@ -58,7 +58,7 @@ type StreamResponse struct {
 	Usage struct {
 		PromptTokens     int `json:"prompt_tokens"`
 		CompletionTokens int `json:"completion_tokens"`
-		TotalToken       int `json:"total_token"`
+		TotalTokens      int `json:"total_tokens"`
 	} `json:"usage"`
 
 	Choices []struct {

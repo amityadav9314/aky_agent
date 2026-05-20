@@ -12,8 +12,15 @@ type Response struct {
 	Errors    []Error `json:"errors"`
 }
 
+type TokenUsage struct {
+	PromptTokens     int `json:"promptTokens"`
+	CompletionTokens int `json:"completionTokens"`
+	TotalTokens      int `json:"totalTokens"`
+}
+
 type StreamChunk struct {
-	SessionId  string `json:"sessionId"`
-	Data       any    `json:"data"`
-	IsThinking bool   `json:"isThinking"`
+	SessionId  string      `json:"sessionId"`
+	Data       any         `json:"data"`
+	IsThinking bool        `json:"isThinking"`
+	Usage      *TokenUsage `json:"usage,omitempty"`
 }

@@ -33,7 +33,14 @@ message StreamChunk {
     string end = 4;
     Error error = 5;
     bool is_thinking = 6;
+    UsageInfo usage = 7;
   }
+}
+
+message UsageInfo {
+  int32 prompt_tokens = 1;
+  int32 completion_tokens = 2;
+  int32 total_tokens = 3;
 }
 
 message Error {

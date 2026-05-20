@@ -24,7 +24,15 @@ func (h *AgentHandler) mapStreamChunk(chunk domain.StreamChunk) (*agent.StreamCh
 	}
 
 	// Handle the 'oneof' field based on the chunk content
-	if chunk.IsThinking {
+	if chunk.Usage != nil {
+		grpcChunk.Data = &agent.StreamChunk_Usage{
+			Usage: &agent.UsageInfo{
+				PromptTokens:     int32(chunk.Usage.PromptTokens),
+				CompletionTokens: int32(chunk.Usage.CompletionTokens),
+				TotalTokens:      int32(chunk.Usage.TotalTokens),
+			},
+		}
+	} else if chunk.IsThinking {
 		grpcChunk.Data = &agent.StreamChunk_IsThinking{
 			IsThinking: true,
 		}

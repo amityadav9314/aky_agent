@@ -113,6 +113,7 @@ func (g *GemmaLLM) StreamChat(ctx context.Context, messages []Message, tools []T
 				continue
 			}
 
+
 			select {
 			case <-ctx.Done():
 				return

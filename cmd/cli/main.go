@@ -43,6 +43,10 @@ var (
 	thinkingStyle = lipgloss.NewStyle().
 		Foreground(lipgloss.Color("#FFB86C")).
 		Italic(true)
+
+	tokenStyle = lipgloss.NewStyle().
+		Foreground(lipgloss.Color("#6272A4")).
+		Italic(true)
 )
 
 func main() {
@@ -163,6 +167,7 @@ func paintScreen(stream grpc.ServerStreamingClient[agent.StreamChunk]) bool {
 	isFirstMessageChunk := true
 
 	var fullMarkdown strings.Builder
+	var usageInfo *agent.UsageInfo
 
 	for {
 		chunk, err := stream.Recv()
@@ -209,6 +214,10 @@ func paintScreen(stream grpc.ServerStreamingClient[agent.StreamChunk]) bool {
 				errorStyle.Render("Agent Error:"),
 				v.Error.Description,
 			)
+
+		case *agent.StreamChunk_Usage:
+
+			usageInfo = v.Usage
 		}
 	}
 
@@ -224,6 +233,16 @@ func paintScreen(stream grpc.ServerStreamingClient[agent.StreamChunk]) bool {
 	out, err := renderer.Render(fullMarkdown.String())
 	if err == nil {
 		fmt.Print(out)
+	}
+
+	// Show token usage after rendered markdown
+	if usageInfo != nil {
+		line := dimStyle.Render(strings.Repeat("─", width-4))
+		fmt.Println(line)
+		fmt.Println(tokenStyle.Render(fmt.Sprintf(
+			"Tokens → prompt: %d  completion: %d  total: %d",
+			usageInfo.PromptTokens, usageInfo.CompletionTokens, usageInfo.TotalTokens,
+		)))
 	}
 
 	fmt.Println()
