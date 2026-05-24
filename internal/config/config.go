@@ -1,9 +1,11 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 type EnvKey string
@@ -16,19 +18,27 @@ const (
 	LLMModel         EnvKey = "LLM_MODEL"
 	LLMTryCount      EnvKey = "LLM_TRY_COUNT"
 	TavilyAPIKey     EnvKey = "TAVILY_API_KEY"
+	TavilyMCP        EnvKey = "TAVILY_MCP"
 	SessionDir       EnvKey = "SESSION_DIR"
 	MemoryDir        EnvKey = "MEMORY_DIR"
 	SummarizeAfter   EnvKey = "SUMMARIZE_AFTER_TURN"
 	FileLockStrategy EnvKey = "LOCK_STRATEGY"
 	GRPCPort         EnvKey = "GRPC_PORT"
+	MPCServersKey    EnvKey = "MPC_SERVERS"
 )
 
+type MCPServerConfig struct {
+	URL   string `json:"url"`
+	Token string `json:"token"`
+}
+
 type Config struct {
-	Server  ServerConfig
-	LLM     LLMConfig
-	Tavily  TavilyConfig
-	Session SessionConfig
-	Memory  MemoryConfig
+	Server     ServerConfig
+	LLM        LLMConfig
+	Tavily     TavilyConfig
+	Session    SessionConfig
+	Memory     MemoryConfig
+	MPCServers []MCPServerConfig
 }
 
 type ServerConfig struct {
@@ -46,6 +56,7 @@ type LLMConfig struct {
 
 type TavilyConfig struct {
 	APIKey string
+	MCPURL string
 }
 
 type LockStrategy string
@@ -81,7 +92,9 @@ func Load() (*Config, error) {
 		},
 		Tavily: TavilyConfig{
 			APIKey: envOrPanic(TavilyAPIKey),
+			MCPURL: envOrDefault(TavilyMCP, ""),
 		},
+
 		Session: SessionConfig{
 			Dir:            envOrDefault(SessionDir, "data/session"),
 			SummarizeAfter: envIntOrDefault(SummarizeAfter, 0),
@@ -91,6 +104,25 @@ func Load() (*Config, error) {
 			Dir:          envOrDefault(MemoryDir, "data/memory"),
 			LockStrategy: LockStrategy(envOrDefault(FileLockStrategy, string(LockStrategyStriped))),
 		},
+		MPCServers: func() []MCPServerConfig {
+			val := os.Getenv(string(MPCServersKey))
+			if val == "" {
+				return []MCPServerConfig{}
+			}
+			var res []MCPServerConfig
+			// Attempt to unmarshal as JSON array
+			if err := json.Unmarshal([]byte(val), &res); err != nil {
+				// Fallback: treat as comma-separated URLs
+				parts := strings.Split(val, ",")
+				for _, part := range parts {
+					part = strings.TrimSpace(part)
+					if part != "" {
+						res = append(res, MCPServerConfig{URL: part})
+					}
+				}
+			}
+			return res
+		}(),
 	}
 
 	if err := cfg.validate(); err != nil {

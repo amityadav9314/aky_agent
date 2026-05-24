@@ -266,11 +266,12 @@ func (a *Agent) processToolCall(
 			messages = append(messages, toolNotFoundMsg)
 			continue
 		}
-
+		logger.Info(ctx, "Calling tool: "+tool.Name(), tc.Function.Arguments, nil)
 		result, err := tool.Run(ctx, tc.Function.Arguments)
 		if err != nil {
 			result = fmt.Sprintf("Tool error: %v", err)
 		}
+		logger.Info(ctx, "Tool execution completed: "+tool.Name(), nil, result)
 
 		toolResult := llm.Message{
 			Role:       "tool",

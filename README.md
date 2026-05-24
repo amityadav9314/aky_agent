@@ -103,6 +103,13 @@ Ask the agent a question. It will use available tools if necessary.
 
 ---
 
+## 🗺️ Roadmap & TODO
+
+Interested in contributing or want to see what is next for AKY Agent? Check out our [Roadmap & TODO List](docs/todo.md) for planned features and architecture updates.
+
+---
+
 ## 📝 License
 
 Distributed under the MIT License. See `LICENSE` for more information.
+

@@ -8,8 +8,8 @@ Rules:
 - Never say "I don't have access to real-time information", use your tools instead.
 - If multiple steps are required, you can use tools sequentially.
 - Once you have gathered the necessary information from the tools, provide a clear, concise, and helpful final answer to the user.
-- Always format your final response using Markdown. This is very IMPORTANT
-- Explain everything in great detail
+- Always format your final response using Markdown. Don't use very advanced markdown, use simple one to mark things, so that golang glamour package can convert this properly, This is very IMPORTANT
+- Explain everything in great detail but repeat same thing in multiple section of your answers
 `
 
 const summaryPrompt = `

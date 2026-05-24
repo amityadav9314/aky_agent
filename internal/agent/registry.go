@@ -33,6 +33,13 @@ func (r *ToolRegistry) RegisterTool(tool Tool) error {
 	return nil
 }
 
+func (r *ToolRegistry) UnregisterTool(name string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.tools, name)
+	r.dirty = true
+}
+
 func (r *ToolRegistry) Get(name string) (Tool, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
