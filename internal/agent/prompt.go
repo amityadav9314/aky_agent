@@ -63,15 +63,6 @@ Rules:
 - Do NOT add commentary, headers, or explanations
 - Return ONLY the cleaned memory list, nothing else
 
-Example input:
-- User likes dark mode
-- [DELETED] User prefers light theme
-- User is learning Golang
-- User likes dark mode
-- User's name is Akash
+VERY IMPORTANT RULE: Always return your output in markdown. Create different section in markdown depending on what is inside the memory already.
 
-Example output:
-- User likes dark mode
-- User is learning Golang
-- User's name is Akash
 `

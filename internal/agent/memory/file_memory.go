@@ -44,7 +44,7 @@ func (fm *FileMemory) Get(userId string) (string, error) {
 }
 
 func (fm *FileMemory) Add(userId string, newMemory string) error {
-	entry := "\n- " + newMemory + "\n"
+	entry := "\n" + newMemory + "\n"
 	return fm.fileHandler.Append(fm.fileName(userId), []byte(entry))
 }
 
