@@ -28,11 +28,12 @@ func NewShellTool() *ShellTool {
 	}
 	return &ShellTool{
 		allowedCommands: map[string]bool{
-			"cd":  true,
-			"ls":  true,
-			"git": true,
-			"pwd": true,
-			"cat": true,
+			"cd":   true,
+			"ls":   true,
+			"git":  true,
+			"pwd":  true,
+			"cat":  true,
+			"make": true,
 		},
 		workingDir: wd,
 	}
@@ -55,8 +56,8 @@ func (t *ShellTool) ToolDefinition() llm.Tool {
 				"properties": map[string]any{
 					"command": map[string]any{
 						"type":        "string",
-						"description": "The base command to run. Must be exactly 'cat', 'pwd', 'ls', 'git', or 'cd'.",
-						"enum":        []string{"pwd", "ls", "git", "cd", "cat"},
+						"description": "The base command to run. Must be exactly 'make', 'cat', 'pwd', 'ls', 'git', or 'cd'.",
+						"enum":        []string{"pwd", "ls", "git", "cd", "cat", "make"},
 					},
 					"args": map[string]any{
 						"type":        "array",

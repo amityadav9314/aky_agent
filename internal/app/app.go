@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
 	"strings"
 	"time"
 
@@ -76,6 +77,14 @@ func registerTools(cfg *config.Config, registry *agent.ToolRegistry, mcpManager 
 	_ = registry.RegisterTool(&tools.TimeTool{})
 	_ = registry.RegisterTool(tools.NewMemoryTool(mem))
 	_ = registry.RegisterTool(tools.NewShellTool())
+
+	// Resolve the project root dynamically
+	projectRoot, err := os.Getwd()
+	if err != nil {
+		panic("failed to get the current working directory")
+	}
+	fileTool := tools.NewFileTool(projectRoot)
+	_ = registry.RegisterTool(fileTool)
 
 	//registerFileSystemTool(mcpManager)
 	var hasTavilyMCP bool
