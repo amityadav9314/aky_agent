@@ -1,4 +1,7 @@
-.PHONY: build run cli test lint proto
+.PHONY: build run cli test lint proto clean proto-clean tidy check install-lint
+
+# Variables
+LINT_BIN := golangci-lint
 
 proto:
 	@echo "Generating gRPC code..."
@@ -23,6 +26,32 @@ cli:
 test:
 	go test ./...
 
-lint:
-	golangci-lint run ./...
+lint: ## Run golangci-lint on the entire project
+	@echo "🔍 Running $(LINT_BIN)..."
+	@if ! command -v $(LINT_BIN) >/dev/null 2>&1; then \
+		echo "❌ $(LINT_BIN) not found. Please run 'make install-lint' first."; \
+		exit 1; \
+	fi
+	@$(LINT_BIN) run ./...
 
+install-lint: ## Install $(LINT_BIN) using go install
+	@echo "🚀 Installing $(LINT_BIN)..."
+	@go install github.com/golangci-lint/golangci-lint/cmd/$(LINT_BIN)@latest
+	@echo "✅ $(LINT_BIN) installed successfully."
+
+tidy:
+	@echo "Tidying dependencies..."
+	go mod tidy
+
+clean:
+	@echo "Cleaning up project artifacts..."
+	rm -rf gen/
+	@echo "Cleanup complete."
+
+proto-clean:
+	@echo "Cleaning generated proto files..."
+	rm -rf gen/agent
+	@echo "Proto cleanup complete."
+
+check: lint test tidy
+	@echo "All checks passed! ✅"

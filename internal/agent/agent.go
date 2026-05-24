@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/aky/aky_agent/internal/agent/llm"
 	"github.com/aky/aky_agent/internal/domain"
 	"github.com/aky/aky_agent/pkg/logger"
+	"golang.org/x/sync/errgroup"
 )
 
 type AgentConfig struct {
@@ -254,34 +256,52 @@ func (a *Agent) processToolCall(
 	assistantMsg llm.Message,
 	messages []llm.Message,
 ) []llm.Message {
+	g, groupCtx := errgroup.WithContext(ctx)
+	var mu sync.Mutex
+	newMessages := make([]llm.Message, 0)
+
 	for _, tc := range assistantMsg.ToolCalls {
-		tool, found := a.registry.Get(tc.Function.Name)
-		if !found {
-			toolNotFoundMsg := llm.Message{
+		tc := tc // shadow loop variable
+		g.Go(func() error {
+			tool, found := a.registry.Get(tc.Function.Name)
+			if !found {
+				mu.Lock()
+				newMessages = append(newMessages, llm.Message{
+					Role:       "tool",
+					ToolCallID: tc.Id,
+					Content:    fmt.Sprintf("Tool %q not found.", tc.Function.Name),
+					Name:       tc.Function.Name,
+				})
+				mu.Unlock()
+				return nil
+			}
+
+			logger.Info(groupCtx, "Calling tool: "+tool.Name(), tc.Function.Arguments, nil)
+			result, err := tool.Run(groupCtx, tc.Function.Arguments)
+			if err != nil {
+				result = fmt.Sprintf("Tool error: %v", err)
+			}
+			logger.Info(groupCtx, "Tool execution completed: "+tool.Name(), nil, result)
+
+			toolResult := llm.Message{
 				Role:       "tool",
 				ToolCallID: tc.Id,
-				Content:    fmt.Sprintf("Tool %q not found.", tc.Function.Name),
+				Content:    "Tool result: " + result,
 				Name:       tc.Function.Name,
 			}
-			messages = append(messages, toolNotFoundMsg)
-			continue
-		}
-		logger.Info(ctx, "Calling tool: "+tool.Name(), tc.Function.Arguments, nil)
-		result, err := tool.Run(ctx, tc.Function.Arguments)
-		if err != nil {
-			result = fmt.Sprintf("Tool error: %v", err)
-		}
-		logger.Info(ctx, "Tool execution completed: "+tool.Name(), nil, result)
 
-		toolResult := llm.Message{
-			Role:       "tool",
-			ToolCallID: tc.Id,
-			Content:    "Tool result: " + result,
-			Name:       tc.Function.Name,
-		}
-		messages = append(messages, toolResult)
+			mu.Lock()
+			newMessages = append(newMessages, toolResult)
+			mu.Unlock()
+			return nil
+		})
 	}
-	return messages
+
+	if err := g.Wait(); err != nil {
+		logger.Error(ctx, "tool execution group failed", "", err.Error(), nil)
+	}
+
+	return append(messages, newMessages...)
 }
 
 func (a *Agent) getOldSession(ctx context.Context, agentRequest domain.Request) []llm.Message {

@@ -28,12 +28,18 @@ func NewShellTool() *ShellTool {
 	}
 	return &ShellTool{
 		allowedCommands: map[string]bool{
-			"cd":   true,
-			"ls":   true,
-			"git":  true,
-			"pwd":  true,
-			"cat":  true,
-			"make": true,
+			"cd":     true,
+			"ls":     true,
+			"git":    true,
+			"pwd":    true,
+			"cat":    true,
+			"make":   true,
+			"go":     true,
+			"python": true,
+			"sed":    true,
+			"awk":    true,
+			"grep":   true,
+			"rg":     true,
 		},
 		workingDir: wd,
 	}
@@ -56,8 +62,8 @@ func (t *ShellTool) ToolDefinition() llm.Tool {
 				"properties": map[string]any{
 					"command": map[string]any{
 						"type":        "string",
-						"description": "The base command to run. Must be exactly 'make', 'cat', 'pwd', 'ls', 'git', or 'cd'.",
-						"enum":        []string{"pwd", "ls", "git", "cd", "cat", "make"},
+						"description": "The base command to run. Must be exactly 'go', 'python', 'sed', 'awk', 'grep', 'ripgrep', 'rg', 'make', 'cat', 'pwd', 'ls', 'git', or 'cd'.",
+						"enum":        []string{"pwd", "ls", "git", "cd", "cat", "make", "go", "python", "sed", "awk", "grep", "rg"},
 					},
 					"args": map[string]any{
 						"type":        "array",
