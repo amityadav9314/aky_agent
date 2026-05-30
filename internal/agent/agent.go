@@ -132,6 +132,7 @@ func (a *Agent) Stream(ctx context.Context, agentRequest domain.Request) (<-chan
 			var lastUsage *domain.TokenUsage
 			var stopped bool
 			var needToolTurn bool
+			var finishReason string
 
 			for chunk := range stream {
 				// Track token usage (sent on the final SSE chunk by the LLM)
@@ -196,17 +197,26 @@ func (a *Agent) Stream(ctx context.Context, agentRequest domain.Request) (<-chan
 						break // break inner for-range to start next turn
 					}
 
-					if choice.FinishReason == "stop" {
-						messages = append(messages, assistantMsg)
-						a.session.Set(ctx, agentRequest.SessionId, messages)
-						stopped = true
-						// Don't return yet — the usage chunk arrives after "stop"
-					}
+					// Any non-tool-call finish reason is terminal ("stop", "length", "content_filter", etc.)
+					finishReason = choice.FinishReason
+					messages = append(messages, assistantMsg)
+					a.session.Set(ctx, agentRequest.SessionId, messages)
+					stopped = true
+					// Don't return yet — the usage chunk arrives after the finish reason
 				}
 			}
 
 			// Stream drained — send usage if we captured it
 			if stopped {
+				// If the LLM didn't finish normally, send a user-facing fallback message
+				if finishReason != "stop" && assistantMsg.Content == "" {
+					fallback := a.fallbackMessage(finishReason)
+					select {
+					case <-ctx.Done():
+						return
+					case ch <- domain.StreamChunk{SessionId: agentRequest.SessionId, Data: fallback}:
+					}
+				}
 				if lastUsage != nil {
 					select {
 					case <-ctx.Done():
@@ -223,8 +233,15 @@ func (a *Agent) Stream(ctx context.Context, agentRequest domain.Request) (<-chan
 
 			messages = append(messages, assistantMsg)
 			a.session.Set(ctx, agentRequest.SessionId, messages)
-			// If we exit the stream without a finish reason, something is wrong
 			logger.Error(ctx, "Agent finished without any STOP reason", domain.StreamEndWithoutFinishReason.MetricName(ctx), nil, nil)
+
+			if assistantMsg.Content == "" {
+				select {
+				case <-ctx.Done():
+					return
+				case ch <- domain.StreamChunk{SessionId: agentRequest.SessionId, Data: "Sorry, something went wrong. Please try again."}:
+				}
+			}
 			return
 
 		NextTurn:
@@ -233,6 +250,18 @@ func (a *Agent) Stream(ctx context.Context, agentRequest domain.Request) (<-chan
 	}()
 
 	return ch, nil
+}
+
+// fallbackMessage returns a user-readable message for non-"stop" LLM finish reasons.
+func (a *Agent) fallbackMessage(finishReason string) string {
+	switch finishReason {
+	case "length":
+		return "My response was cut short due to length limits. Could you try a more specific question?"
+	case "content_filter":
+		return "I'm unable to respond to that due to content restrictions. Please rephrase your question."
+	default:
+		return "Sorry, something went wrong while generating a response. Please try again."
+	}
 }
 
 func (a *Agent) recreateSession(

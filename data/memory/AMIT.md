@@ -14,3 +14,5 @@
 
 ## Goals
 - User would like to invent a time machine some day.
+
+After making code changes, always run `make build` to ensure the code compiles and there are no errors.
