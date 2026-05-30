@@ -18,20 +18,20 @@ type AgentConfig struct {
 }
 
 type Agent struct {
-	llm      LLM
-	registry *ToolRegistry
-	session  Session
-	cfg      AgentConfig
-	memory   Memory
+	llm          LLM
+	toolRegistry *ToolRegistry
+	session      Session
+	cfg          AgentConfig
+	memory       Memory
 }
 
 func NewAgent(llm LLM, registry *ToolRegistry, session Session, memory Memory, cfg AgentConfig) *Agent {
 	return &Agent{
-		llm:      llm,
-		registry: registry,
-		session:  session,
-		cfg:      cfg,
-		memory:   memory,
+		llm:          llm,
+		toolRegistry: registry,
+		session:      session,
+		cfg:          cfg,
+		memory:       memory,
 	}
 }
 
@@ -59,7 +59,7 @@ func (a *Agent) Run(ctx context.Context, agentRequest domain.Request) (string, e
 	messages = append(messages, usrMsg)
 
 	for i := 0; i < a.cfg.MaxTries; i++ {
-		resp, err := a.llm.Chat(ctx, messages, a.registry.Definitions())
+		resp, err := a.llm.Chat(ctx, messages, a.toolRegistry.Definitions())
 		if err != nil {
 			return "", fmt.Errorf("llm chat failed: %w", err)
 		}
@@ -119,7 +119,7 @@ func (a *Agent) Stream(ctx context.Context, agentRequest domain.Request) (<-chan
 		messages = append(messages, usrMsg)
 
 		for i := 0; i < a.cfg.MaxTries; i++ {
-			stream, err := a.llm.StreamChat(ctx, messages, a.registry.Definitions())
+			stream, err := a.llm.StreamChat(ctx, messages, a.toolRegistry.Definitions())
 			if err != nil {
 				m := domain.LLMFailedMetric
 				logger.Error(ctx, "agent stream: llm call failed", m.MetricName(ctx), nil, err)
@@ -221,9 +221,10 @@ func (a *Agent) Stream(ctx context.Context, agentRequest domain.Request) (<-chan
 				goto NextTurn
 			}
 
-			// If we exit the stream without a finish reason, something is wrong
 			messages = append(messages, assistantMsg)
 			a.session.Set(ctx, agentRequest.SessionId, messages)
+			// If we exit the stream without a finish reason, something is wrong
+			logger.Error(ctx, "Agent finished without any STOP reason", domain.StreamEndWithoutFinishReason.MetricName(ctx), nil, nil)
 			return
 
 		NextTurn:
@@ -263,7 +264,7 @@ func (a *Agent) processToolCall(
 	for _, tc := range assistantMsg.ToolCalls {
 		tc := tc // shadow loop variable
 		g.Go(func() error {
-			tool, found := a.registry.Get(tc.Function.Name)
+			tool, found := a.toolRegistry.Get(tc.Function.Name)
 			if !found {
 				mu.Lock()
 				newMessages = append(newMessages, llm.Message{
@@ -321,6 +322,10 @@ func (a *Agent) getOldSession(ctx context.Context, agentRequest domain.Request) 
 
 	logger.Info(ctx, "Summary triggered", "", "")
 	summary, _ := Summarize(ctx, filtered, a)
+	if summary == "" {
+		// If failed, then return the original and wait for next turn
+		return filtered
+	}
 	go a.cleanMemory(agentRequest.UserId)
 	return []llm.Message{
 		{Role: "assistant", Content: "Summary till now:\n" + summary},

@@ -73,4 +73,10 @@ var (
 		ErrorCode:  ErrGRPCFailed,
 		Origin:     INT,
 	}
+
+	StreamEndWithoutFinishReason = Metric{
+		HttpStatus: 500,
+		ErrorCode:  ErrStreamFailedWithoutStopReason,
+		Origin:     INT,
+	}
 )
