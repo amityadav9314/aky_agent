@@ -1,9 +1,10 @@
 module github.com/aky/aky_agent
 
-go 1.26
+go 1.26.2
 
 require (
 	charm.land/glamour/v2 v2.0.0
+	github.com/amityadav9314/aky-go-common v0.0.0-20260614053829-8dad13f985f9
 	github.com/charmbracelet/lipgloss v1.1.1-0.20250404203927-76690c660834
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/gin-gonic/gin v1.12.0
@@ -66,7 +67,6 @@ require (
 	go.mongodb.org/mongo-driver/v2 v2.6.0 // indirect
 	golang.org/x/arch v0.27.0 // indirect
 	golang.org/x/crypto v0.51.0 // indirect
-	golang.org/x/exp v0.0.0-20260218203240-3dfff04db8fa // indirect
 	golang.org/x/net v0.54.0 // indirect
 	golang.org/x/sys v0.44.0 // indirect
 	golang.org/x/text v0.37.0 // indirect

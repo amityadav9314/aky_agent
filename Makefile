@@ -1,4 +1,4 @@
-.PHONY: build run cli test lint proto clean proto-clean tidy check install-lint
+.PHONY: build run cli test lint proto clean proto-clean tidy check install-lint sort_imports
 
 # Variables
 LINT_BIN := golangci-lint
@@ -14,10 +14,8 @@ proto:
 build: proto
 	@echo "Tidying dependencies..."
 	go mod tidy
-	go -C pkg mod tidy
 	@echo "Building binaries..."
 	go build ./...
-	go -C pkg build ./...
 
 run:
 	go run ./cmd/server
@@ -27,7 +25,6 @@ cli:
 
 test:
 	go test ./...
-	go -C pkg test ./...
 
 lint: ## Run golangci-lint on the entire project
 	@echo "🔍 Running $(LINT_BIN)..."
@@ -45,7 +42,6 @@ install-lint: ## Install $(LINT_BIN) using go install
 tidy:
 	@echo "Tidying dependencies..."
 	go mod tidy
-	go -C pkg mod tidy
 
 clean:
 	@echo "Cleaning up project artifacts..."
@@ -59,3 +55,7 @@ proto-clean:
 
 check: lint test tidy
 	@echo "All checks passed! ✅"
+
+sort_imports:
+	@echo "Sorting imports..."
+	go run golang.org/x/tools/cmd/goimports@latest -w .

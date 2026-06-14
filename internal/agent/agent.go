@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"sync"
 
-	"aky-go-common/logger"
 	"github.com/aky/aky_agent/internal/agent/llm"
 	"github.com/aky/aky_agent/internal/domain"
+	"github.com/amityadav9314/aky-go-common/logger"
 	"golang.org/x/sync/errgroup"
 )
 

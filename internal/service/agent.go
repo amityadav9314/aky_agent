@@ -3,9 +3,9 @@ package service
 import (
 	"context"
 
-	"aky-go-common/logger"
 	"github.com/aky/aky_agent/internal/agent"
 	"github.com/aky/aky_agent/internal/domain"
+	"github.com/amityadav9314/aky-go-common/logger"
 )
 
 type agentService struct {

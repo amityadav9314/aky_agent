@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"charm.land/glamour/v2"
 	"github.com/aky/aky_agent/gen/agent"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/term"
@@ -15,38 +16,37 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
-import "charm.land/glamour/v2"
 
 var (
 	titleStyle = lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("#FF79C6")).
-		BorderStyle(lipgloss.DoubleBorder()).
-		BorderForeground(lipgloss.Color("#BD93F9")).
-		Padding(0, 2)
+			Bold(true).
+			Foreground(lipgloss.Color("#FF79C6")).
+			BorderStyle(lipgloss.DoubleBorder()).
+			BorderForeground(lipgloss.Color("#BD93F9")).
+			Padding(0, 2)
 
 	promptStyle = lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("#50FA7B"))
+			Bold(true).
+			Foreground(lipgloss.Color("#50FA7B"))
 
 	sessionStyle = lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#8BE9FD")).
-		Italic(true)
+			Foreground(lipgloss.Color("#8BE9FD")).
+			Italic(true)
 
 	errorStyle = lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("#FF5555"))
+			Bold(true).
+			Foreground(lipgloss.Color("#FF5555"))
 
 	dimStyle = lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#6272A4"))
+			Foreground(lipgloss.Color("#6272A4"))
 
 	thinkingStyle = lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#FFB86C")).
-		Italic(true)
+			Foreground(lipgloss.Color("#FFB86C")).
+			Italic(true)
 
 	tokenStyle = lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#6272A4")).
-		Italic(true)
+			Foreground(lipgloss.Color("#6272A4")).
+			Italic(true)
 )
 
 func main() {

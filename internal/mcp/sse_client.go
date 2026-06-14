@@ -17,14 +17,14 @@ import (
 
 // SSEClient handles communication with a remote MCP server via HTTP and SSE.
 type SSEClient struct {
-	sseURL       string
-	postURL      string
-	httpClient   *http.Client
+	sseURL     string
+	postURL    string
+	httpClient *http.Client
 
-	pendingMu    sync.Mutex
-	pending      map[string]chan *JSONRPCResponse
-	nextID       int64
-	done         chan struct{}
+	pendingMu sync.Mutex
+	pending   map[string]chan *JSONRPCResponse
+	nextID    int64
+	done      chan struct{}
 
 	endpointChan chan struct{} // Closed when postURL is discovered
 	headers      map[string]string

@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"aky-go-common/file"
-	"aky-go-common/logger"
 	"github.com/aky/aky_agent/internal/agent/llm"
 	"github.com/aky/aky_agent/internal/config"
+	"github.com/amityadav9314/aky-go-common/file"
+	"github.com/amityadav9314/aky-go-common/logger"
 )
 
 type FileSession struct {
