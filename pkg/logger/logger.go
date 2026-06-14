@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"time"
 )
 
 const requestIDKey = "crId"
@@ -24,6 +25,69 @@ func Info(ctx context.Context, msg string, request any, response any) {
 
 func Error(ctx context.Context, msg string, metricName string, request any, response any) {
 	logMessage(ctx, msg, metricName, request, response)
+}
+
+type backgroundLogger struct{}
+
+func GetBackgroundLogger() BFFLogger {
+	return backgroundLogger{}
+}
+
+func (backgroundLogger) Debug(ctx context.Context, msg, servNm string, request any, response any, timeTaken time.Duration, metricType []MetricType, fields ...LoggingField) {
+	logMessage(ctx, msg, "", logPayload(servNm, request, timeTaken, metricType, fields), response)
+}
+
+func (backgroundLogger) InfoMsg(ctx context.Context, msg, servNm string, metricType []MetricType, fields ...LoggingField) {
+	logMessage(ctx, msg, "", logPayload(servNm, nil, 0, metricType, fields), nil)
+}
+
+func (backgroundLogger) Info(ctx context.Context, msg, servNm string, request any, response any, timeTaken time.Duration, metricType []MetricType, fields ...LoggingField) {
+	logMessage(ctx, msg, "", logPayload(servNm, request, timeTaken, metricType, fields), response)
+}
+
+func (backgroundLogger) ErrorMsg(ctx context.Context, msg, servNm string, e error, metricType []MetricType, fields ...LoggingField) {
+	logMessage(ctx, msg, "", logPayload(servNm, nil, 0, metricType, append(fields, FieldError(e))), nil)
+}
+
+func (backgroundLogger) Error(ctx context.Context, msg, servNm string, request any, response any, timeTaken time.Duration, e error, metricType []MetricType, fields ...LoggingField) {
+	logMessage(ctx, msg, "", logPayload(servNm, request, timeTaken, metricType, append(fields, FieldError(e))), response)
+}
+
+func (backgroundLogger) Flush() {}
+
+func logPayload(servNm string, request any, timeTaken time.Duration, metricType []MetricType, fields []LoggingField) map[string]any {
+	payload := make(map[string]any, 4)
+	if servNm != "" {
+		payload[FieldKeyServNm.String()] = servNm
+	}
+	if request != nil {
+		payload[FieldKeyRequest.String()] = request
+	}
+	if timeTaken > 0 {
+		payload[FieldKeyTimeTaken.String()] = timeTaken.String()
+	}
+	if len(metricType) > 0 {
+		payload["metricType"] = metricType
+	}
+	for key, value := range loggingFieldsToMap(fields) {
+		payload[key] = value
+	}
+	return payload
+}
+
+func loggingFieldsToMap(fields []LoggingField) map[string]any {
+	out := make(map[string]any, len(fields))
+	for _, field := range fields {
+		switch field.kind {
+		case fieldString, fieldAny:
+			out[field.key.String()] = field.value
+		case fieldError:
+			if err, ok := field.value.(error); ok && err != nil {
+				out["error"] = err.Error()
+			}
+		}
+	}
+	return out
 }
 
 func logMessage(ctx context.Context, msg string, metricName string, request any, response any) {

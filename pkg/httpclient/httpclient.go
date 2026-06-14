@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/aky/aky_agent/pkg/logger"
+	"aky-go-common/logger"
 )
 
 // ---------------------------------------------------------------------------

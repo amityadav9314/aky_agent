@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"aky-go-common/internetsearch/tavily"
+	"aky-go-common/utils"
 	"github.com/aky/aky_agent/internal/agent/llm"
-	"github.com/aky/aky_agent/pkg/internetsearch/tavily"
-	"github.com/aky/aky_agent/pkg/utils"
 )
 
 type InternetSearchTool struct {

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"aky-go-common/file"
 	"github.com/aky/aky_agent/internal/config"
-	"github.com/aky/aky_agent/pkg/file"
 )
 
 type FileMemory struct {

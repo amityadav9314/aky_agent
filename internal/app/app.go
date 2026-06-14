@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"aky-go-common/internetsearch/tavily"
 	"github.com/aky/aky_agent/internal/agent"
 	"github.com/aky/aky_agent/internal/agent/llm"
 	"github.com/aky/aky_agent/internal/agent/memory"
@@ -18,7 +19,6 @@ import (
 	"github.com/aky/aky_agent/internal/config"
 	"github.com/aky/aky_agent/internal/mcp"
 	"github.com/aky/aky_agent/internal/service"
-	"github.com/aky/aky_agent/pkg/internetsearch/tavily"
 )
 
 type App struct {

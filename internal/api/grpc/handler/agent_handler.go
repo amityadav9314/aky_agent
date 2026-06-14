@@ -3,10 +3,10 @@ package handler
 import (
 	"context"
 
+	"aky-go-common/logger"
 	"github.com/aky/aky_agent/gen/agent"
 	"github.com/aky/aky_agent/internal/domain"
 	"github.com/aky/aky_agent/internal/service"
-	"github.com/aky/aky_agent/pkg/logger"
 )
 
 // AgentHandler implements the gRPC AgentServiceServer interface.

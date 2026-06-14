@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/aky/aky_agent/pkg/httpclient"
+	"aky-go-common/httpclient"
 )
 
 type Client struct {

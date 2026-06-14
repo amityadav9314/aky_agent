@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"aky-go-common/httpclient"
+	"aky-go-common/logger"
 	"github.com/aky/aky_agent/internal/domain"
-	"github.com/aky/aky_agent/pkg/httpclient"
-	"github.com/aky/aky_agent/pkg/logger"
 )
 
 type GroqLLM struct {

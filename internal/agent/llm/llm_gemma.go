@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"aky-go-common/httpclient"
+	"aky-go-common/logger"
 	"github.com/aky/aky_agent/internal/domain"
-	"github.com/aky/aky_agent/pkg/httpclient"
-	"github.com/aky/aky_agent/pkg/logger"
 )
 
 type GemmaLLM struct {
@@ -112,7 +112,6 @@ func (g *GemmaLLM) StreamChat(ctx context.Context, messages []Message, tools []T
 				logger.Error(ctx, "failed to unmarshal stream chunk", m.MetricName(ctx), data, err)
 				continue
 			}
-
 
 			select {
 			case <-ctx.Done():

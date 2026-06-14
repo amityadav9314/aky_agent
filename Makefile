@@ -14,8 +14,10 @@ proto:
 build: proto
 	@echo "Tidying dependencies..."
 	go mod tidy
+	go -C pkg mod tidy
 	@echo "Building binaries..."
 	go build ./...
+	go -C pkg build ./...
 
 run:
 	go run ./cmd/server
@@ -25,6 +27,7 @@ cli:
 
 test:
 	go test ./...
+	go -C pkg test ./...
 
 lint: ## Run golangci-lint on the entire project
 	@echo "🔍 Running $(LINT_BIN)..."
@@ -42,6 +45,7 @@ install-lint: ## Install $(LINT_BIN) using go install
 tidy:
 	@echo "Tidying dependencies..."
 	go mod tidy
+	go -C pkg mod tidy
 
 clean:
 	@echo "Cleaning up project artifacts..."
