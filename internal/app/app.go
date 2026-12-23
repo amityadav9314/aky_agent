@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -85,6 +86,11 @@ func registerTools(cfg *config.Config, registry *agent.ToolRegistry, mcpManager 
 	}
 	fileTool := tools.NewFileTool(projectRoot)
 	_ = registry.RegisterTool(fileTool)
+
+	// Register Database Tool
+	dbPath := filepath.Join(projectRoot, "database.sqlite")
+	dbTool := tools.NewDatabaseTool(dbPath)
+	_ = registry.RegisterTool(dbTool)
 
 	//registerFileSystemTool(mcpManager)
 	var hasTavilyMCP bool
