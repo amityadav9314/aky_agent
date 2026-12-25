@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 
+	"github.com/aky/aky_agent/internal/agent"
 	"github.com/aky/aky_agent/internal/agent/llm"
 	"github.com/aky/aky_agent/internal/config"
 	"github.com/amityadav9314/aky-go-common/file"
@@ -35,17 +35,29 @@ func NewFileSession(c config.SessionConfig) (*FileSession, error) {
 	}, nil
 }
 
-func (s *FileSession) fileName(sessionId string) string {
-	return filepath.Clean(sessionId + ".json")
+func (s *FileSession) fileName(sessionId string) (string, error) {
+	return agent.SafeFileName(s.dir, sessionId, ".json")
+}
+
+func (s *FileSession) backupName(sessionId string) (string, error) {
+	return agent.SafeFileName(s.dir, sessionId, ".json.backup")
 }
 
 func (s *FileSession) Clear(ctx context.Context, sessionId string) error {
-	return s.fileHandler.Clear(s.fileName(sessionId))
+	fileName, err := s.fileName(sessionId)
+	if err != nil {
+		return fmt.Errorf("session: %w", err)
+	}
+	return s.fileHandler.Clear(fileName)
 }
 
 func (s *FileSession) Get(ctx context.Context, sessionId string) []llm.Message {
 	var messages []llm.Message
-	fileName := s.fileName(sessionId)
+	fileName, err := s.fileName(sessionId)
+	if err != nil {
+		logger.Info(ctx, "session: invalid session id", sessionId, err.Error())
+		return messages
+	}
 
 	fileBytes, err := s.fileHandler.Read(fileName)
 	if err != nil {
@@ -62,7 +74,17 @@ func (s *FileSession) Get(ctx context.Context, sessionId string) []llm.Message {
 }
 
 func (s *FileSession) Set(ctx context.Context, sessionId string, msgs []llm.Message) error {
-	if err := s.backup(ctx, sessionId); err != nil {
+	fileName, err := s.fileName(sessionId)
+	if err != nil {
+		return fmt.Errorf("session: %w", err)
+	}
+
+	backupName, err := s.backupName(sessionId)
+	if err != nil {
+		return fmt.Errorf("session: %w", err)
+	}
+
+	if err := s.backup(fileName, backupName); err != nil {
 		return fmt.Errorf("session: backup failed: %w", err)
 	}
 
@@ -71,9 +93,9 @@ func (s *FileSession) Set(ctx context.Context, sessionId string, msgs []llm.Mess
 		return fmt.Errorf("session: marshal error: %w", err)
 	}
 
-	if err := s.fileHandler.Write(s.fileName(sessionId), fileBytes); err != nil {
+	if err := s.fileHandler.Write(fileName, fileBytes); err != nil {
 		logger.Info(ctx, "session: write failed, restoring backup", sessionId, err.Error())
-		if restoreErr := s.restore(ctx, sessionId); restoreErr != nil {
+		if restoreErr := s.restore(fileName, backupName); restoreErr != nil {
 			return fmt.Errorf("session: write failed AND restore failed: write=%w, restore=%v", err, restoreErr)
 		}
 		return fmt.Errorf("session: write failed (restored from backup): %w", err)
@@ -83,27 +105,25 @@ func (s *FileSession) Set(ctx context.Context, sessionId string, msgs []llm.Mess
 	return nil
 }
 
-func (s *FileSession) backupName(sessionId string) string {
-	return s.fileName(sessionId) + ".backup"
+func (s *FileSession) backup(fileName, backupName string) error {
+	return s.fileHandler.Copy(fileName, s.dir, backupName)
 }
 
-func (s *FileSession) backup(ctx context.Context, sessionId string) error {
-	fileName := s.fileName(sessionId)
-	return s.fileHandler.Copy(fileName, s.dir, s.backupName(sessionId))
-}
-
-func (s *FileSession) restore(ctx context.Context, sessionId string) error {
-	backupName := s.backupName(sessionId)
+func (s *FileSession) restore(fileName, backupName string) error {
 	backupData, err := s.fileHandler.Read(backupName)
 	if err != nil {
 		return fmt.Errorf("session: could not read backup: %w", err)
 	}
-	if err := s.fileHandler.Write(s.fileName(sessionId), backupData); err != nil {
+	if err := s.fileHandler.Write(fileName, backupData); err != nil {
 		return fmt.Errorf("session: could not write restored data: %w", err)
 	}
 	return nil
 }
 
 func (s *FileSession) deleteBackup(sessionId string) {
-	s.fileHandler.Delete(s.backupName(sessionId))
+	backupName, err := s.backupName(sessionId)
+	if err != nil {
+		return
+	}
+	s.fileHandler.Delete(backupName)
 }

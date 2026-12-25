@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -13,14 +14,35 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
+var (
+	validIdentifierRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	allowedDDLRe      = regexp.MustCompile(`(?is)^CREATE\s+(TABLE|INDEX|UNIQUE\s+INDEX|VIEW)\b`)
+	mutatingKeywordRe = regexp.MustCompile(`(?i)\b(INSERT|UPDATE|DELETE|REPLACE|DROP|ALTER|CREATE|ATTACH|DETACH|PRAGMA|VACUUM)\b`)
+)
+
 // DatabaseTool handles all interactions with a SQLite database.
 type DatabaseTool struct {
 	mu     sync.RWMutex
+	dbMu   sync.Mutex
+	db     *sql.DB
 	dbPath string // Absolute path to the sqlite file
 }
 
 func NewDatabaseTool(dbPath string) *DatabaseTool {
 	return &DatabaseTool{dbPath: dbPath}
+}
+
+// Close closes the underlying SQLite connection pool if it has been opened.
+func (t *DatabaseTool) Close() error {
+	t.dbMu.Lock()
+	defer t.dbMu.Unlock()
+
+	if t.db == nil {
+		return nil
+	}
+	err := t.db.Close()
+	t.db = nil
+	return err
 }
 
 func (t *DatabaseTool) Name() string {
@@ -64,28 +86,46 @@ func (t *DatabaseTool) Run(ctx context.Context, input string) (string, error) {
 		return "", fmt.Errorf("invalid arguments for database tool: %w", err)
 	}
 
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-
 	switch req.Action {
 	case "query":
+		t.mu.RLock()
+		defer t.mu.RUnlock()
 		return t.handleQuery(ctx, req.Params)
 	case "insert":
+		t.mu.Lock()
+		defer t.mu.Unlock()
 		return t.handleInsert(ctx, req.Params)
 	case "schema":
+		t.mu.Lock()
+		defer t.mu.Unlock()
 		return t.handleSchema(ctx, req.Params)
 	default:
 		return "", fmt.Errorf("unknown database action requested: %s", req.Action)
 	}
 }
 
-// openDB opens a connection pool against the configured SQLite file.
-func (t *DatabaseTool) openDB() (*sql.DB, error) {
+// getDB lazily opens and reuses a single connection pool against the configured SQLite file.
+func (t *DatabaseTool) getDB() (*sql.DB, error) {
+	t.dbMu.Lock()
+	defer t.dbMu.Unlock()
+
+	if t.db != nil {
+		return t.db, nil
+	}
+
 	db, err := sql.Open("sqlite3", t.dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database at %s: %w", t.dbPath, err)
 	}
-	return db, nil
+	db.SetMaxOpenConns(1)
+
+	if _, err := db.Exec("PRAGMA busy_timeout = 5000;"); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("failed to configure sqlite busy_timeout: %w", err)
+	}
+
+	t.db = db
+	return t.db, nil
 }
 
 func (t *DatabaseTool) handleQuery(ctx context.Context, params json.RawMessage) (string, error) {
@@ -96,13 +136,17 @@ func (t *DatabaseTool) handleQuery(ctx context.Context, params json.RawMessage) 
 		return "", fmt.Errorf("error parsing query parameters: %w", err)
 	}
 
-	db, err := t.openDB()
+	cleanSQL, err := validateReadOnlyQuery(query.SQL)
 	if err != nil {
 		return "", err
 	}
-	defer db.Close()
 
-	rows, err := db.QueryContext(ctx, query.SQL)
+	db, err := t.getDB()
+	if err != nil {
+		return "", err
+	}
+
+	rows, err := db.QueryContext(ctx, cleanSQL)
 	if err != nil {
 		return "", fmt.Errorf("sql query failed: %w", err)
 	}
@@ -156,11 +200,15 @@ func (t *DatabaseTool) handleInsert(ctx context.Context, params json.RawMessage)
 		return "", fmt.Errorf("no records provided for insertion")
 	}
 
-	db, err := t.openDB()
+	quotedTable, err := quoteIdentifier(data.Table)
+	if err != nil {
+		return "", fmt.Errorf("invalid table name: %w", err)
+	}
+
+	db, err := t.getDB()
 	if err != nil {
 		return "", err
 	}
-	defer db.Close()
 
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -181,8 +229,17 @@ func (t *DatabaseTool) handleInsert(ctx context.Context, params json.RawMessage)
 	}
 	sort.Strings(columns)
 
+	quotedColumns := make([]string, len(columns))
+	for i, col := range columns {
+		quoted, err := quoteIdentifier(col)
+		if err != nil {
+			return "", fmt.Errorf("invalid column name: %w", err)
+		}
+		quotedColumns[i] = quoted
+	}
+
 	placeholders := strings.TrimSuffix(strings.Repeat("?, ", len(columns)), ", ")
-	stmtSQL := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", data.Table, strings.Join(columns, ", "), placeholders)
+	stmtSQL := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", quotedTable, strings.Join(quotedColumns, ", "), placeholders)
 
 	stmt, err := tx.PrepareContext(ctx, stmtSQL)
 	if err != nil {
@@ -217,17 +274,129 @@ func (t *DatabaseTool) handleSchema(ctx context.Context, params json.RawMessage)
 		return "", fmt.Errorf("error parsing schema parameters: %w", err)
 	}
 
-	db, err := t.openDB()
+	cleanDDL, err := validateSchemaDDL(schema.Definition)
 	if err != nil {
 		return "", err
 	}
-	defer db.Close()
 
-	if _, err := db.ExecContext(ctx, schema.Definition); err != nil {
+	db, err := t.getDB()
+	if err != nil {
+		return "", err
+	}
+
+	if _, err := db.ExecContext(ctx, cleanDDL); err != nil {
 		return "", fmt.Errorf("schema initialization failed: %w", err)
 	}
 
-	return fmt.Sprintf("Database schema successfully processed using DDL: %s.", schema.Definition), nil
+	return fmt.Sprintf("Database schema successfully processed using DDL: %s.", cleanDDL), nil
+}
+
+func quoteIdentifier(name string) (string, error) {
+	if !validIdentifierRe.MatchString(name) {
+		return "", fmt.Errorf("%q must contain only letters, digits, and underscores, and cannot start with a digit", name)
+	}
+	return `"` + name + `"`, nil
+}
+
+func normalizeSingleStatement(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", fmt.Errorf("sql statement cannot be empty")
+	}
+	s = strings.TrimSpace(strings.TrimSuffix(s, ";"))
+	if s == "" {
+		return "", fmt.Errorf("sql statement cannot be empty")
+	}
+	if containsUnquotedSemicolon(s) {
+		return "", fmt.Errorf("multiple SQL statements are not allowed")
+	}
+	return s, nil
+}
+
+func validateReadOnlyQuery(raw string) (string, error) {
+	s, err := normalizeSingleStatement(raw)
+	if err != nil {
+		return "", err
+	}
+
+	unquoted := stripStringLiterals(s)
+	trimmed := strings.TrimSpace(unquoted)
+	upper := strings.ToUpper(trimmed)
+
+	if !strings.HasPrefix(upper, "SELECT ") && !strings.HasPrefix(upper, "SELECT\t") && !strings.HasPrefix(upper, "SELECT\n") &&
+		!strings.HasPrefix(upper, "WITH ") && !strings.HasPrefix(upper, "WITH\t") && !strings.HasPrefix(upper, "WITH\n") {
+		return "", fmt.Errorf("query action only allows read-only SELECT statements")
+	}
+
+	if mutatingKeywordRe.MatchString(unquoted) {
+		return "", fmt.Errorf("query action cannot contain data-modifying or DDL statements")
+	}
+
+	return s, nil
+}
+
+func validateSchemaDDL(raw string) (string, error) {
+	s, err := normalizeSingleStatement(raw)
+	if err != nil {
+		return "", err
+	}
+	if !allowedDDLRe.MatchString(stripStringLiterals(s)) {
+		return "", fmt.Errorf("schema action only allows CREATE TABLE, CREATE INDEX, CREATE UNIQUE INDEX, or CREATE VIEW statements")
+	}
+	return s, nil
+}
+
+// containsUnquotedSemicolon reports whether s contains a semicolon outside single/double-quoted literals.
+func containsUnquotedSemicolon(s string) bool {
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if quote != 0 {
+			if ch == quote {
+				if i+1 < len(s) && s[i+1] == quote {
+					i++ // skip escaped quote
+				} else {
+					quote = 0
+				}
+			}
+			continue
+		}
+		if ch == '\'' || ch == '"' {
+			quote = ch
+		} else if ch == ';' {
+			return true
+		}
+	}
+	return false
+}
+
+// stripStringLiterals replaces single-quoted SQL string literal contents with spaces
+// so keyword checks do not falsely trigger on literal values.
+func stripStringLiterals(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	inString := false
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if inString {
+			if ch == '\'' {
+				if i+1 < len(s) && s[i+1] == '\'' {
+					i++ // skip escaped single quote
+					continue
+				}
+				inString = false
+				b.WriteByte('\'')
+			}
+			continue
+		}
+		if ch == '\'' {
+			inString = true
+			b.WriteByte('\'')
+			continue
+		}
+		b.WriteByte(ch)
+	}
+	return b.String()
 }
 
 func mustMarshal(v any) string {

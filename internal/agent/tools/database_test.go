@@ -3,6 +3,7 @@ package tools
 import (
 	"encoding/json"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -112,8 +113,127 @@ func TestDatabaseTool(t *testing.T) {
 func TestDatabaseToolUnknownAction(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.sqlite")
 	tool := NewDatabaseTool(dbPath)
+	t.Cleanup(func() { _ = tool.Close() })
 
 	if _, err := runAction(t, tool, "delete", map[string]any{}); err == nil {
 		t.Errorf("expected error for unknown action 'delete', got nil")
+	}
+}
+
+func TestDatabaseToolRejectsSQLInjectionIdentifiers(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.sqlite")
+	tool := NewDatabaseTool(dbPath)
+	t.Cleanup(func() { _ = tool.Close() })
+
+	if _, err := runAction(t, tool, "schema", map[string]any{"schemaDefinition": testSchemaDDL}); err != nil {
+		t.Fatalf("schema setup failed: %v", err)
+	}
+
+	if _, err := runAction(t, tool, "insert", map[string]any{
+		"tableName": "users; DROP TABLE users;--",
+		"records":   []map[string]any{{"name": "Evil"}},
+	}); err == nil {
+		t.Errorf("expected error for malicious tableName, got nil")
+	}
+
+	if _, err := runAction(t, tool, "insert", map[string]any{
+		"tableName": "users",
+		"records":   []map[string]any{{"name); DROP TABLE users;--": "Evil"}},
+	}); err == nil {
+		t.Errorf("expected error for malicious column name, got nil")
+	}
+}
+
+func TestDatabaseToolRestrictsQueryToReadOnly(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.sqlite")
+	tool := NewDatabaseTool(dbPath)
+	t.Cleanup(func() { _ = tool.Close() })
+
+	if _, err := runAction(t, tool, "schema", map[string]any{"schemaDefinition": testSchemaDDL}); err != nil {
+		t.Fatalf("schema setup failed: %v", err)
+	}
+
+	blocked := []string{
+		"DELETE FROM users",
+		"DROP TABLE users",
+		"INSERT INTO users (name) VALUES ('Mallory')",
+		"UPDATE users SET role = 'admin'",
+		"SELECT * FROM users; DROP TABLE users",
+		"WITH cte AS (SELECT 1) DELETE FROM users",
+		"PRAGMA table_info(users)",
+	}
+	for _, sqlStmt := range blocked {
+		if _, err := runAction(t, tool, "query", map[string]any{"sql": sqlStmt}); err == nil {
+			t.Errorf("expected query %q to be rejected, got nil", sqlStmt)
+		}
+	}
+
+	// Literal containing a semicolon or keyword should still be allowed.
+	if _, err := runAction(t, tool, "query", map[string]any{
+		"sql": "SELECT name FROM users WHERE name = 'DROP TABLE; DELETE'",
+	}); err != nil {
+		t.Errorf("expected valid SELECT with string literal to succeed, got %v", err)
+	}
+}
+
+func TestDatabaseToolRestrictsSchemaDDL(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.sqlite")
+	tool := NewDatabaseTool(dbPath)
+	t.Cleanup(func() { _ = tool.Close() })
+
+	blocked := []string{
+		"DROP TABLE users",
+		"DELETE FROM users",
+		"CREATE TABLE a (id INT); DROP TABLE a",
+		"CREATE TRIGGER tr AFTER INSERT ON users BEGIN SELECT 1; END",
+		"PRAGMA foreign_keys = OFF",
+	}
+	for _, ddl := range blocked {
+		if _, err := runAction(t, tool, "schema", map[string]any{"schemaDefinition": ddl}); err == nil {
+			t.Errorf("expected schema DDL %q to be rejected, got nil", ddl)
+		}
+	}
+}
+
+func TestDatabaseToolConcurrentAccess(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.sqlite")
+	tool := NewDatabaseTool(dbPath)
+	t.Cleanup(func() { _ = tool.Close() })
+
+	if _, err := runAction(t, tool, "schema", map[string]any{"schemaDefinition": testSchemaDDL}); err != nil {
+		t.Fatalf("schema setup failed: %v", err)
+	}
+
+	const writers = 10
+	var wg sync.WaitGroup
+	errs := make(chan error, writers*2)
+
+	for i := 0; i < writers; i++ {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			_, err := runAction(t, tool, "insert", map[string]any{
+				"tableName": "users",
+				"records":   []map[string]any{{"name": "Concurrent", "age": 22}},
+			})
+			if err != nil {
+				errs <- err
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			_, err := runAction(t, tool, "query", map[string]any{
+				"sql": "SELECT COUNT(*) AS total FROM users",
+			})
+			if err != nil {
+				errs <- err
+			}
+		}()
+	}
+
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Errorf("concurrent operation failed: %v", err)
 	}
 }

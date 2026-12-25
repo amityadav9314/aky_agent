@@ -2,8 +2,8 @@ package memory
 
 import (
 	"fmt"
-	"path/filepath"
 
+	"github.com/aky/aky_agent/internal/agent"
 	"github.com/aky/aky_agent/internal/config"
 	"github.com/amityadav9314/aky-go-common/file"
 )
@@ -31,12 +31,16 @@ func NewFileMemory(c config.MemoryConfig) (*FileMemory, error) {
 	}, nil
 }
 
-func (fm *FileMemory) fileName(userId string) string {
-	return filepath.Clean(userId + ".md")
+func (fm *FileMemory) fileName(userId string) (string, error) {
+	return agent.SafeFileName(fm.dir, userId, ".md")
 }
 
 func (fm *FileMemory) Get(userId string) (string, error) {
-	data, err := fm.fileHandler.Read(fm.fileName(userId))
+	fileName, err := fm.fileName(userId)
+	if err != nil {
+		return "", fmt.Errorf("memory: %w", err)
+	}
+	data, err := fm.fileHandler.Read(fileName)
 	if err != nil {
 		return "", err
 	}
@@ -44,22 +48,38 @@ func (fm *FileMemory) Get(userId string) (string, error) {
 }
 
 func (fm *FileMemory) Add(userId string, newMemory string) error {
+	fileName, err := fm.fileName(userId)
+	if err != nil {
+		return fmt.Errorf("memory: %w", err)
+	}
 	entry := "\n" + newMemory + "\n"
-	return fm.fileHandler.Append(fm.fileName(userId), []byte(entry))
+	return fm.fileHandler.Append(fileName, []byte(entry))
 }
 
 func (fm *FileMemory) Update(userId string, newMemory string) error {
+	fileName, err := fm.fileName(userId)
+	if err != nil {
+		return fmt.Errorf("memory: %w", err)
+	}
 	entry := "\n- " + newMemory + "\n"
-	return fm.fileHandler.Append(fm.fileName(userId), []byte(entry))
+	return fm.fileHandler.Append(fileName, []byte(entry))
 }
 
 func (fm *FileMemory) Delete(userId string, newMemory string) error {
+	fileName, err := fm.fileName(userId)
+	if err != nil {
+		return fmt.Errorf("memory: %w", err)
+	}
 	// For now, clearing isn't trivial (would need to parse and remove a specific line).
 	// Appending a "DELETED" marker is a simple approach for the file-based backend.
 	entry := "\n- [DELETED] " + newMemory + "\n"
-	return fm.fileHandler.Append(fm.fileName(userId), []byte(entry))
+	return fm.fileHandler.Append(fileName, []byte(entry))
 }
 
 func (fm *FileMemory) FullClean(userId string) error {
-	return fm.fileHandler.Clear(fm.fileName(userId))
+	fileName, err := fm.fileName(userId)
+	if err != nil {
+		return fmt.Errorf("memory: %w", err)
+	}
+	return fm.fileHandler.Clear(fileName)
 }

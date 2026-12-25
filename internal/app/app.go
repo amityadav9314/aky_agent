@@ -27,6 +27,14 @@ type App struct {
 	HTTPAgentHandler *httpHandler.AgentHandler
 	GRPCAgentHandler *grpcHandler.AgentHandler
 	MCPManager       *mcp.MCPManager
+	DatabaseTool     *tools.DatabaseTool
+}
+
+func (a *App) Close() error {
+	if a.DatabaseTool != nil {
+		return a.DatabaseTool.Close()
+	}
+	return nil
 }
 
 func New(cfg *config.Config) *App {
@@ -45,7 +53,7 @@ func New(cfg *config.Config) *App {
 	mcpManager := mcp.NewManager(registry)
 
 	// Tools configuration & registration
-	registerTools(cfg, registry, mcpManager, mem)
+	dbTool := registerTools(cfg, registry, mcpManager, mem)
 
 	// Session
 	agentSession, err := session.NewFileSession(cfg.Session)
@@ -70,10 +78,11 @@ func New(cfg *config.Config) *App {
 		HTTPAgentHandler: agentHTTPHandler,
 		GRPCAgentHandler: agentGRPCHandler,
 		MCPManager:       mcpManager,
+		DatabaseTool:     dbTool,
 	}
 }
 
-func registerTools(cfg *config.Config, registry *agent.ToolRegistry, mcpManager *mcp.MCPManager, mem agent.Memory) {
+func registerTools(cfg *config.Config, registry *agent.ToolRegistry, mcpManager *mcp.MCPManager, mem agent.Memory) *tools.DatabaseTool {
 	tavilyClient := tavily.NewClient(cfg.Tavily.APIKey)
 	_ = registry.RegisterTool(&tools.TimeTool{})
 	_ = registry.RegisterTool(tools.NewMemoryTool(mem))
@@ -101,6 +110,8 @@ func registerTools(cfg *config.Config, registry *agent.ToolRegistry, mcpManager 
 		log.Println("No Tavily MCP server active. Registering local internet search tool...")
 		_ = registry.RegisterTool(tools.NewInternetSearchTool(tavilyClient))
 	}
+
+	return dbTool
 }
 
 // Register all configured MCP servers dynamically

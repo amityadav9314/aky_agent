@@ -30,6 +30,11 @@ func main() {
 	}
 
 	a := app.New(cfg)
+	defer func() {
+		if err := a.Close(); err != nil {
+			log.Printf("app close error: %v", err)
+		}
+	}()
 
 	// Context for graceful shutdown
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

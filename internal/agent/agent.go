@@ -306,6 +306,18 @@ func (a *Agent) processToolCall(
 				return nil
 			}
 
+			if err := ValidateToolArguments(tool, tc.Function.Arguments); err != nil {
+				mu.Lock()
+				newMessages = append(newMessages, llm.Message{
+					Role:       "tool",
+					ToolCallID: tc.Id,
+					Content:    fmt.Sprintf("Invalid arguments for tool %q: %v. Please fix the arguments to match the tool schema and try again.", tc.Function.Name, err),
+					Name:       tc.Function.Name,
+				})
+				mu.Unlock()
+				return nil
+			}
+
 			logger.Info(groupCtx, "Calling tool: "+tool.Name(), tc.Function.Arguments, nil)
 			result, err := tool.Run(groupCtx, tc.Function.Arguments)
 			if err != nil {
