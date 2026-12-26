@@ -37,8 +37,12 @@ type FunctionDescription struct {
 }
 
 type ToolCall struct {
-	Id       string       `json:"id"`
-	Type     string       `json:"type"`
+	Id   string `json:"id"`
+	Type string `json:"type"`
+	// Index identifies which parallel tool call a streamed delta belongs
+	// to. It is nil when the provider omits it (non-streaming responses
+	// and some local servers); callers must treat nil as "most recent".
+	Index    *int         `json:"index,omitempty"`
 	Function FunctionCall `json:"function"`
 }
 

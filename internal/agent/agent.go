@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"sync"
 
 	"github.com/aky/aky_agent/internal/agent/llm"
@@ -90,6 +91,63 @@ func (a *Agent) Run(ctx context.Context, agentRequest domain.Request) (string, e
 	return "I was unable to complete the request after several attempts.", nil
 }
 
+// toolCallAccumulator reassembles streamed tool-call deltas into complete
+// tool calls. Providers emit one delta per fragment, keyed by the call's
+// index; fragments of different calls may arrive interleaved, so deltas
+// must be merged per index, not into a single slot.
+type toolCallAccumulator struct {
+	byIndex   map[int]*llm.ToolCall
+	lastIndex int // index of the most recently applied delta; default 0
+}
+
+// apply merges one streamed delta into the accumulator. A delta with a
+// non-negative Index targets that call and becomes the most recent one;
+// a delta without an Index (or with a negative one) appends to the most
+// recent call, preserving single-call behaviour for providers that do
+// not send indices. Only Function.Arguments is concatenated on repeats —
+// Id/Type/Function.Name are filled only while still empty, since the
+// first delta carries the identity and later ones carry argument fragments.
+func (acc *toolCallAccumulator) apply(tc llm.ToolCall) {
+	idx := acc.lastIndex
+	if tc.Index != nil && *tc.Index >= 0 {
+		idx = *tc.Index
+		acc.lastIndex = idx
+	}
+	if acc.byIndex == nil {
+		acc.byIndex = make(map[int]*llm.ToolCall)
+	}
+	existing, ok := acc.byIndex[idx]
+	if !ok {
+		cp := tc
+		acc.byIndex[idx] = &cp
+		return
+	}
+	existing.Function.Arguments += tc.Function.Arguments
+	if existing.Id == "" {
+		existing.Id = tc.Id
+	}
+	if existing.Type == "" {
+		existing.Type = tc.Type
+	}
+	if existing.Function.Name == "" {
+		existing.Function.Name = tc.Function.Name
+	}
+}
+
+// calls returns the reassembled tool calls in ascending index order.
+func (acc *toolCallAccumulator) calls() []llm.ToolCall {
+	keys := make([]int, 0, len(acc.byIndex))
+	for idx := range acc.byIndex {
+		keys = append(keys, idx)
+	}
+	sort.Ints(keys)
+	out := make([]llm.ToolCall, 0, len(keys))
+	for _, idx := range keys {
+		out = append(out, *acc.byIndex[idx])
+	}
+	return out
+}
+
 func (a *Agent) Stream(ctx context.Context, agentRequest domain.Request) (<-chan domain.StreamChunk, error) {
 	if agentRequest.UserId == "" {
 		return nil, errors.New("userId is required")
@@ -128,7 +186,7 @@ func (a *Agent) Stream(ctx context.Context, agentRequest domain.Request) (<-chan
 
 			var assistantMsg llm.Message
 			assistantMsg.Role = "assistant"
-			var toolCallsMap = make(map[int]llm.ToolCall)
+			var acc toolCallAccumulator
 			var lastUsage *domain.TokenUsage
 			var stopped bool
 			var needToolTurn bool
@@ -163,25 +221,17 @@ func (a *Agent) Stream(ctx context.Context, agentRequest domain.Request) (<-chan
 				// 2. Aggregate Tool Calls
 				if len(delta.ToolCalls) > 0 {
 					for _, tc := range delta.ToolCalls {
-						// Streamed tool calls often come in parts
-						// We don't yield them to user, but we track them
-						existing, ok := toolCallsMap[0] // Simplified: assuming one tool call or index-based tracking
-						if !ok {
-							existing = tc
-						} else {
-							existing.Function.Arguments += tc.Function.Arguments
-						}
-						toolCallsMap[0] = existing
+						// Streamed tool calls often come in parts; we don't
+						// yield them to the user, but we track them per index.
+						acc.apply(tc)
 					}
 				}
 
 				if choice.FinishReason != "" {
 					// We reached the end of this LLM turn
 					if choice.FinishReason == "tool_calls" {
-						// Finalize aggregated tool calls
-						for _, tc := range toolCallsMap {
-							assistantMsg.ToolCalls = append(assistantMsg.ToolCalls, tc)
-						}
+						// Finalize aggregated tool calls in index order.
+						assistantMsg.ToolCalls = acc.calls()
 
 						messages = append(messages, assistantMsg)
 

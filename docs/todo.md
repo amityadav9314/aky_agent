@@ -163,6 +163,7 @@ This document tracks planned improvements, upcoming features, and architectural 
 ### P1 — Core Agent & Streaming Bugs
 
 #### 14. Fix Streamed Multi-Tool-Call Merging
+*   **Status**: Done (see `toolCallAccumulator` in `internal/agent/agent.go`; deltas are keyed by `llm.ToolCall.Index` (`*int`, nil falls back to the most recent call) and finalized in ascending index order)
 *   **Details**:
     *   Add `Index *int` field to `llm.ToolCall` so streamed tool-call deltas are keyed by index instead of hardcoded `toolCallsMap[0]`.
     *   Assemble tool calls in deterministic index order instead of iterating over a Go map.
